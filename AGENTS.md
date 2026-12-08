@@ -1,14 +1,57 @@
 # O-Shield development guide
 
-O-Shield is a privacy-first, open-source website configuration auditor for authorized targets. The MVP deadline is December 15, 2026. Prioritize a secure, working release and keep each milestone small enough to verify independently.
+O-Shield is a privacy-first, open-source website configuration auditor for authorized targets. The MVP deadline is **December 15, 2026**. Keep milestones small enough to verify independently and prioritize a secure release.
 
-## Project workflow
+## Worker roles
 
-- Read [the progress tracker](docs/PROGRESS.md), inspect the relevant files and Git status, and resume from the last verified milestone. Preserve working components and unrelated changes.
-- Follow **Learn → Implement → Test → Review → Document → Commit**. Briefly explain the concept needed for the next change before coding. Explain important design choices and unfamiliar syntax so Ayaan can describe the implementation himself. Bring him into the code where practical and implement directly when it saves time.
-- Keep the application runnable. Use clear Python with type hints and keep network access, check logic, and presentation separate. Test analysis with simulated responses. Run `python -m pytest` from the repository root with the project environment active.
-- Update `docs/PROGRESS.md` after each meaningful milestone. Record the phase, completed and pending work, any unverified functionality, blockers, architecture and security decisions, test results, and the next step. Suggest a milestone commit message and follow the user's instructions on committing.
-- Ask before destructive changes or major architectural changes. GitHub pushes, external deployment, and exposing services require explicit authorization.
+### Architect
+
+- Inspect the workspace and existing code. Design the system, make technical and security decisions, and maintain the architecture and threat model.
+- Break milestones into implementation tasks. Specify interfaces and function signatures, acceptance criteria, required tests, dependencies, and constraints for the Developer.
+- Leave application code to the Developer unless the user explicitly requests implementation in this role.
+
+### Developer
+
+- Implement Architect-defined backend and frontend tasks. Write modular, readable, typed Python for backend code. Preserve established interfaces and keep the project runnable.
+- Write and run automated tests with fixtures or mocks where appropriate. Fix routine implementation errors and preserve working components and unrelated changes.
+- Explain essential concepts immediately before using them. Explain key implementation choices in terms Ayaan can use in an interview. Invite participation where practical without repeating completed lessons.
+- Maintain project documentation and record task status, test evidence, and blockers. Follow the approved architecture and security requirements. Record complex decisions as blockers and hand them back to the Architect.
+
+### Reviewer
+
+- Inspect application code and Git changes for bugs, vulnerabilities, privacy risks, architectural violations, and missing coverage. Audit SSRF prevention and networking safeguards where relevant.
+- Run relevant tests and compare the results with task acceptance criteria. Classify issues as critical, high, medium, low, or informational. Give each issue a location, impact, and actionable remediation or verification task.
+- Record whether the milestone is ready or needs further work. Leave application code to the Developer unless the user explicitly requests changes in this role.
+
+## Conversational commands
+
+Use these commands when the user invokes them in conversation. Codex interprets them according to this project guide. Roles persist for the session until the user switches them. A new session starts in Architect unless the user selects a role.
+
+| Command | Behavior |
+| --- | --- |
+| `@architect` | Activate Architect. |
+| `@developer` | Activate Developer. |
+| `@reviewer` | Activate Reviewer. |
+| `@status` | Report the active role, current milestone, task state, latest verified evidence, and blockers. |
+| `@next` | Perform the next eligible task for the active role. The Architect scopes or unblocks a task, the Developer implements a ready task, and the Reviewer reviews work awaiting review. Report the blocker or needed role if no task is eligible. |
+| `@handoff` | Update the progress tracker and prepare a continuation summary for the receiving worker. Include the milestone, task IDs, files or Git state, decisions, test results, blockers, and next action. |
+| `@explain` | Explain the current component's purpose, data flow, and relevant design or security choices for learning and interview preparation. |
+
+On activation, read this file and the relevant shared documents, inspect the workspace and Git status, and identify the current milestone before acting within the selected role. The four workflow commands preserve the active role. If a message combines role selection with a workflow command, activate the role first. Update [the progress tracker](docs/PROGRESS.md) before handing off work, including when a role switch hands over unfinished work.
+
+## Shared documents
+
+| File | What it records |
+| --- | --- |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Technical decisions, interfaces, and system boundaries. |
+| [ROADMAP.md](docs/ROADMAP.md) | Milestone sequence and the December 15 deadline. |
+| [PROGRESS.md](docs/PROGRESS.md) | Current milestone, verified results, blockers, and handoff context. |
+| [THREAT_MODEL.md](docs/THREAT_MODEL.md) | Threats, safeguards, and evidence needed before enabling live scans. |
+| [TASKS.md](docs/TASKS.md) | Task IDs, status, dependencies, acceptance criteria, and required tests. |
+
+Link to the authoritative document when details already exist. Keep progress and task status current after meaningful work. Use **Learn → Implement → Test → Review → Document**, then commit when the user authorizes it. Run `python -m pytest` from the repository root with the project environment active. Record what was implemented, verified, or is still pending.
+
+All roles require explicit user authorization before committing, pushing, deploying, exposing a service, or performing destructive operations. Ask before major architectural changes. Role selection and workflow commands grant no authorization for these actions.
 
 ## Security constraints
 

@@ -1,0 +1,91 @@
+"""Tests for importing local observations and excluding raw evidence."""
+
+import json
+from dataclasses import asdict
+
+import pytest
+
+from scanner.observations import InvalidObservation, scan_file
+
+
+def test_local_scan_preserves_duplicate_headers_without_serializing_values(tmp_path):
+    source = tmp_path / "private-filename.json"
+    source.write_text(json.dumps({
+        "checked_at": "2026-12-08T12:00:00Z",
+        "https_outcome": "verified_response",
+        "headers": [
+            ["Content-Type", "text/html"],
+            ["Referrer-Policy", "unsafe-url"],
+            ["Referrer-Policy", "no-referrer"],
+            ["Set-Cookie", "private-name=private-value; Secure; HttpOnly; SameSite=Lax"],
+        ],
+    }))
+
+    report = scan_file(source)
+    assert report.observation_mode == "local-file"
+    referrer = next(item for item in report.findings if item.id == "referrer-policy")
+    assert referrer.status == "passed"
+    output = json.dumps(asdict(report))
+    assert "private-" not in output
+
+
+@pytest.mark.parametrize("payload", [
+    '{"checked_at":"2026-12-08T12:00:00","https_outcome":"verified_response"}',
+    '{"checked_at":"2026-12-08T12:00:00Z","https_outcome":"verified_response","url":"private-url"}',
+    "x" * (64 * 1024 + 1),
+])
+def test_local_import_rejects_invalid_input_without_echoing_it(tmp_path, payload):
+    source = tmp_path / "private-filename.json"
+    source.write_text(payload)
+    with pytest.raises(InvalidObservation) as error:
+        scan_file(source)
+    assert "private-" not in str(error.value)
+
+
+@pytest.mark.parametrize(("outcome", "verified"), [
+    ("verified_response", False),
+    ("tls_verification_failed", True),
+])
+def test_local_import_rejects_conflicting_certificate_outcomes(tmp_path, outcome, verified):
+    source = tmp_path / "observation.json"
+    source.write_text(json.dumps({
+        "checked_at": "2026-12-08T12:00:00Z",
+        "https_outcome": outcome,
+        "tls_verified": verified,
+    }))
+    with pytest.raises(InvalidObservation, match="schema"):
+        scan_file(source)
+
+
+@pytest.mark.parametrize(("outcome", "status"), [
+    ("verified_response", "passed"),
+    ("tls_verification_failed", "potential_weakness"),
+    ("network_error", "inconclusive"),
+    ("not_attempted", "inconclusive"),
+])
+def test_certificate_finding_respects_a_definite_https_outcome(tmp_path, outcome, status):
+    source = tmp_path / "observation.json"
+    source.write_text(json.dumps({
+        "checked_at": "2026-12-08T12:00:00Z",
+        "https_outcome": outcome,
+    }))
+
+    report = scan_file(source)
+    verification = next(item for item in report.findings if item.id == "tls-certificate-verification")
+    assert verification.status == status
+
+
+def test_unknown_http_headers_preserve_scheme_based_inapplicability(tmp_path):
+    source = tmp_path / "observation.json"
+    source.write_text(json.dumps({
+        "checked_at": "2026-12-08T12:00:00Z",
+        "https_outcome": "not_attempted",
+        "http_status": 200,
+        "response_scheme": "http",
+    }))
+
+    findings = {item.id: item for item in scan_file(source).findings}
+    assert findings["strict-transport-security"].status == "not_applicable"
+    for finding_id in ("cors-policy", "cookie-secure"):
+        assert findings[finding_id].status == "inconclusive"
+        assert "headers" in findings[finding_id].evidence

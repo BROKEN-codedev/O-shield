@@ -79,8 +79,8 @@ def test_hsts_is_not_applicable_over_plain_http():
 
 
 @pytest.mark.parametrize("value,status", [
-    ("max-age=0", "informational"),
-    ("max-age=0000", "informational"),
+    ("max-age=0", "potential_weakness"),
+    ("max-age=0000", "potential_weakness"),
     ("max-age=1", "passed"),
     ("max-age=" + "9" * 4500, "passed"),
     ("max-age=31536000; preload", "passed"),
@@ -101,7 +101,7 @@ def test_hsts_uses_the_first_field_in_wire_order():
         ("Strict-Transport-Security", "max-age=0"),
         ("strict-transport-security", "max-age=31536000"),
     )
-    assert results["strict-transport-security"].status == "informational"
+    assert results["strict-transport-security"].status == "potential_weakness"
 
 
 @pytest.mark.parametrize("policy,status", [

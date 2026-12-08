@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Security dashboard · O-Shield</title>
+    <link rel="stylesheet" href="/assets/styles.css">
+    <script src="/assets/app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <header class="site-header">
+      <div class="header-content">
+        <a class="brand" href="/" aria-label="O-Shield dashboard">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>O-Shield</span>
+        </a>
+        <div class="header-tools">
+          <a href="/docs">API Explorer</a>
+          <span class="mode-badge">Fixture mode</span>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="layout" tabindex="-1">
+      <div class="intro">
+        <h1>Security overview</h1>
+        <p>Explore security findings from saved response fixtures. Scans run without contacting websites.</p>
+      </div>
+
+      <section class="scenario-panel" aria-labelledby="scenario-title">
+        <div>
+          <h2 id="scenario-title">Scan scenario</h2>
+          <p id="scenario-description">Loading available scenarios…</p>
+        </div>
+        <form id="scan-form" class="scenario-form">
+          <label class="sr-only" for="scenario-select">Choose a fixture scenario</label>
+          <select id="scenario-select" aria-describedby="scenario-description" disabled></select>
+          <button id="scan-button" type="submit" class="button button-primary" disabled>Run scan</button>
+          <button id="retry-button" type="button" class="button button-secondary" hidden>Retry loading</button>
+        </form>
+      </section>
+      <p id="feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></p>
+      <noscript><p class="feedback feedback-error">Enable JavaScript to run fixture scans and read their findings.</p></noscript>
+
+      <section id="report" aria-labelledby="report-title" hidden>
+        <div class="section-heading">
+          <div>
+            <h2 id="report-title">Scan report</h2>
+            <p id="report-description"></p>
+          </div>
+          <div class="report-actions">
+            <button id="compare-button" class="button button-secondary" type="button" disabled>Compare with hardened</button>
+            <button id="download-button" class="button button-secondary" type="button" disabled>Download JSON</button>
+          </div>
+        </div>
+
+        <div class="metrics">
+          <article class="metric metric-score">
+            <h3 id="score-label">Security score</h3>
+            <p class="metric-number"><span id="score-value">—</span><span id="score-scale" class="metric-unit">/ 100</span></p>
+            <meter id="score-meter" class="meter" aria-labelledby="score-label" min="0" max="100" value="0" hidden></meter>
+            <p id="score-note" class="metric-note"></p>
+          </article>
+          <article class="metric">
+            <h3 id="coverage-label">Check coverage</h3>
+            <p id="coverage-value" class="metric-number">—</p>
+            <meter id="coverage-meter" class="meter" aria-labelledby="coverage-label" min="0" max="100" value="0" hidden></meter>
+            <p id="coverage-note" class="metric-note"></p>
+          </article>
+          <article class="metric">
+            <h3>Needs attention</h3>
+            <p id="attention-value" class="metric-number">—</p>
+            <p id="attention-note" class="metric-note"></p>
+          </article>
+        </div>
+      </section>
+
+      <section id="comparison" class="comparison" aria-labelledby="comparison-title" hidden>
+        <div class="section-heading">
+          <div>
+            <h2 id="comparison-title" tabindex="-1">Scenario comparison</h2>
+            <p id="comparison-summary"></p>
+          </div>
+          <button id="close-comparison" class="button button-secondary" type="button">Close comparison</button>
+        </div>
+        <dl class="comparison-scores">
+          <div><dt id="before-name">Before</dt><dd id="before-score">—</dd></div>
+          <div><dt id="after-name">After</dt><dd id="after-score">—</dd></div>
+        </dl>
+        <ul id="comparison-changes" class="changes"></ul>
+      </section>
+
+      <section id="findings-section" class="findings-section" aria-labelledby="findings-title" hidden>
+        <div class="section-heading">
+          <div>
+            <h2 id="findings-title">Findings</h2>
+            <p id="finding-count" role="status" aria-live="polite"></p>
+          </div>
+          <div class="filter">
+            <label for="status-filter">Status</label>
+            <select id="status-filter">
+              <option value="">All statuses</option>
+              <option value="misconfiguration">Misconfiguration</option>
+              <option value="potential_weakness">Potential weakness</option>
+              <option value="passed">Passed</option>
+              <option value="inconclusive">Inconclusive</option>
+              <option value="informational">Informational</option>
+              <option value="not_applicable">Not applicable</option>
+            </select>
+          </div>
+        </div>
+        <div id="findings" class="findings"></div>
+        <p id="empty-findings" class="empty-state" hidden>No findings match this status.</p>
+      </section>
+    </main>
+  </body>
+</html>

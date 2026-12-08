@@ -1,36 +1,22 @@
 # O-Shield progress
 
-## December 6, 2026 · Milestone 1
+## Current handoff · December 8, 2026
 
-**Phase** — Project foundation and offline HTTP security header analysis. The release deadline is December 15, 2026.
+- **Milestone** — The offline release candidate is implemented and reviewed. It supports bundled scenarios, CLI import of bounded local observations, sanitized findings, coverage-aware scoring, and status comparisons. FastAPI serves the local dashboard and API Explorer. [Architecture](ARCHITECTURE.md)
+- **Evidence** — All 183 tests passed on macOS Python 3.14.6 and on Linux Python 3.11.18, 3.12.16, 3.13.18, and 3.14.10. The measured scanner and API code had 98% combined statement and branch coverage. The CLI subprocess tests and JavaScript syntax checks passed. Chrome exercised the local dashboard and API Explorer at 1280, 390, and 320 px and verified keyboard focus, report downloads, and stale-response handling.
+- **Review** — Definite HTTPS outcomes now supply missing certificate verification results, and the shared observation model rejects contradictory inputs. Unavailable headers preserve HTTP HSTS inapplicability, and certificate time arithmetic handles clocks moving backward. The 23 installed public Python packages had no findings in a repeat of the PyPI advisory audit after upgrading the project environment's pip to 26.2.2. [Threat model](THREAT_MODEL.md) · [pip advisory](https://osv.dev/vulnerability/PYSEC-2026-3721)
+- **Release** — Built and ran the Docker image as a non-root user with container networking disabled and no host ports published. Verified health, packaged assets, a fixture scan, and the body limit. The CI workflow includes the test matrix and container check. Live scanning requires explicit target authorization and a verified transport. [Roadmap](ROADMAP.md)
+- **GitHub** — The source distribution uses the existing repository's Apache 2.0 license. [O-Shield repository](https://github.com/BROKEN-codedev/O-shield) · [Hosted CI](https://github.com/BROKEN-codedev/O-shield/actions)
+
+## Verified milestone · Project foundation and offline headers
 
 The project folder was empty at intake. The project brief records a successful simulated header-presence exercise. This milestone starts from that exercise and adds value and context checks in a new local Git repository.
 
 ### Completed and verified
 
-- Created the local Python package, project virtual environment, Pytest configuration, and [development guide](../AGENTS.md). The analyzer has no runtime package dependencies.
-- Implemented `scanner.headers.analyze_headers(headers, *, scheme)` for CSP, HSTS, frame protection, MIME sniffing protection, referrer policy, and permissions policy. It accepts a mapping or ordered header pairs and returns six findings in a stable order.
-- Created an immutable finding model with a stable check ID, category, description, status, severity, sanitized evidence, remediation where applicable, and a reference. Status describes what the check established. Severity describes the significance of the result.
-- Verified `65` tests on Python `3.14.6` and Pytest `9.2.0`. Tests cover usable values, malformed and repeated values, HTML and non-HTML context, insecure HTTP, policy precedence, and redaction. Editable installation and `python -m pip check` succeeded. The package declares Python 3.11 or later.
-
-### Architecture and security decisions
-
-- Header analysis works from one response's metadata. Network acquisition will be a separate component. Future HTTPX callers should pass `response.headers.multi_items()` to preserve repeats and their order.
-- CSP, framing, and Permissions-Policy checks cover HTML and XHTML. A missing or ambiguous media type makes those checks inconclusive. A `passed` status applies to the specific header baseline on the observed response.
-- HSTS checks the first field on an HTTPS response for a positive `max-age`. A zero value records an explicit policy removal. Lifetime adequacy, preload coverage, certificate validity, and host eligibility are outside this check. [RFC 6797](https://www.rfc-editor.org/rfc/rfc6797.html#section-8.1)
-- CSP checks common script-source values. It leaves advanced source lists and interactions between multiple script policies inconclusive. The framing check accounts for enforcing `frame-ancestors` before evaluating legacy X-Frame-Options. [CSP Level 3](https://www.w3.org/TR/CSP3/#frame-ancestors-and-frame-options)
-- Permissions-Policy checks whether camera, microphone, and geolocation use `*`, `()`, or `(self)`. Broader syntax needs manual review. [Permissions-Policy specification](https://www.w3.org/TR/permissions-policy-1/)
-- Evidence uses fixed messages. Reports omit raw headers, including cookie values, nonces, credentials, and URLs embedded in policy directives. Header omissions are reported according to context and carry no claim of exploitability.
-
-### Unverified and pending
-
-- The implemented analyzer is verified against simulated responses on Python 3.14.6. Other declared Python versions and browser behavior across real sites are unverified.
-- HTTPS and redirect analysis, TLS, cookies, and CORS are next. Target controls, live networking, orchestration, scoring, API, CLI, dashboard, and release work are pending.
-- Live scans require authorized targets and a transport enforcing approved destinations, validated redirects, request limits, deadlines, and TLS verification. No approved live target has been recorded. Offline development can proceed with simulated responses.
-
-### Next implementation step
-
-Start the December 7 milestone with fixture-based HTTPS and redirect classification, followed by TLS, cookie, and CORS analysis. Keep findings separate from the future transport so the checks remain testable offline.
+- Established the Python package, virtual environment, and Pytest setup. The package declares Python 3.11 or later and has no runtime dependencies.
+- Implemented six offline security-header checks and an immutable finding model with sanitized evidence. [Architecture](ARCHITECTURE.md#verified-implementation)
+- Verified the analyzer against fixtures for malformed and repeated values, HTML and non-HTML responses, plain HTTP, policy precedence, and privacy redaction.
 
 ### Reproduce the milestone locally
 

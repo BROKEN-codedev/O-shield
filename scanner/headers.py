@@ -264,7 +264,8 @@ def _assess_hsts(values: list[str], scheme: str) -> Finding:
         )
     if not max_age.strip("0"):
         return _HSTS.result(
-            Status.INFORMATIONAL, "The first HSTS field sets max-age to zero to clear the policy.",
+            Status.POTENTIAL_WEAKNESS,
+            "The first HSTS field sets max-age to zero to clear the policy.", Severity.LOW,
         )
     return _HSTS.result(Status.PASSED, "The first HSTS field sets a positive max-age on HTTPS.")
 

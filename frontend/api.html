@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>O-Shield API Explorer</title>
+    <link rel="stylesheet" href="/assets/styles.css">
+    <script src="/assets/api-docs.js" defer></script>
+  </head>
+  <body>
+    <main class="api-explorer">
+      <nav aria-label="Main navigation">
+        <a href="/">Dashboard</a>
+        <a href="/api/openapi.json">OpenAPI schema</a>
+      </nav>
+      <h1>API Explorer</h1>
+      <p>Send a local request and inspect the fixture response.</p>
+      <form id="api-form">
+        <label for="operation">Endpoint</label>
+        <select id="operation">
+          <option value="health">GET /api/health</option>
+          <option value="scenarios">GET /api/scenarios</option>
+          <option value="scan">POST /api/scans</option>
+          <option value="compare">POST /api/comparisons</option>
+        </select>
+        <p id="operation-description"></p>
+        <div id="request-editor" hidden>
+          <label for="request-payload">Request JSON</label>
+          <textarea id="request-payload" rows="5" spellcheck="false"></textarea>
+        </div>
+        <button id="send-request" type="submit">Send request</button>
+      </form>
+      <h2>Response</h2>
+      <p id="response-status" role="status"></p>
+      <pre id="response-content" tabindex="0" aria-label="Response body"></pre>
+    </main>
+  </body>
+</html>
