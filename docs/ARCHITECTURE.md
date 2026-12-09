@@ -27,7 +27,7 @@ The header analyzer consumes metadata from a single response. Its entry point is
 ### Header check boundaries
 
 - CSP, framing, and Permissions-Policy checks apply to HTML and XHTML. Missing or ambiguous media type makes these checks inconclusive. A pass applies to the observed response and the specific check.
-- For HSTS, the analyzer checks the first field over HTTPS. A positive `max-age` passes the baseline, and zero records policy removal as a potential weakness. Lifetime adequacy, preload coverage, certificate validity, and host eligibility are outside this check. [RFC 6797](https://www.rfc-editor.org/rfc/rfc6797.html#section-8.1)
+- For HSTS, the analyzer checks the first field over HTTPS. A positive `max-age` passes the baseline, and zero records policy removal as a potential weakness. Plain HTTP makes the check inapplicable. An unknown response scheme makes it inconclusive, as it does for any otherwise passing Secure-cookie result. The scheme stays independent of the initial HTTP redirect and HTTPS availability observations. [RFC 6797](https://www.rfc-editor.org/rfc/rfc6797.html#section-8.1)
 - CSP analysis covers common script-source values. Advanced source lists and interactions between multiple script policies can be inconclusive. The framing check prioritizes an enforced `frame-ancestors` policy over legacy `X-Frame-Options`. [CSP Level 3](https://www.w3.org/TR/CSP3/#frame-ancestors-and-frame-options)
 - Permissions-Policy analysis covers `*`, `()`, and `(self)` for camera, microphone, and geolocation. Broader syntax requires manual review. [Permissions Policy specification](https://www.w3.org/TR/permissions-policy-1/)
 
@@ -45,3 +45,5 @@ The header analyzer consumes metadata from a single response. Its entry point is
 | API, CLI, and dashboard | Provide entry points to shared scan orchestration and present its results. The dashboard uses the API. |
 
 The offline MVP implements the analysis, orchestration, reports, and interfaces in this table. FastAPI serves fixture reports and the dashboard. The CLI shares the same analyzer and can import local JSON. The application has no persistence layer. Any future live transport must meet the [threat model](THREAT_MODEL.md). [Milestone order](ROADMAP.md) · [Implementation tasks](TASKS.md)
+
+The engine produces versioned reports with the recorded observation time. Both fixture comparisons and CLI comparisons of local files use the same stable-ID comparison. A change in evidence availability has a separate classification from an issue moving to or from a pass. The API routes keep the fixture catalog as their only source. [Export format and transitions](../README.md#report-json-and-comparisons)

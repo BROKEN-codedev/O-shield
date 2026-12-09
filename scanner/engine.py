@@ -10,9 +10,14 @@ from scanner.headers import analyze_headers
 from scanner.https import analyze_https
 from scanner.models import AssessmentStatus, Finding, Severity
 from scanner.network import Observation
-from scanner.scoring import Score, score_findings
+from scanner.scoring import ASSESSED_STATUSES, Score, score_findings
 from scanner.tls import analyze_tls
 from scanner.validators import require_scenario
+
+ReportSchemaVersion = Literal["1.0"]
+ChangeKind = Literal["fixed", "regressed", "newly_assessed", "no_longer_assessed", "other"]
+REPORT_SCHEMA_VERSION: ReportSchemaVersion = "1.0"
+_ISSUE_STATUSES = {AssessmentStatus.POTENTIAL_WEAKNESS, AssessmentStatus.MISCONFIGURATION}
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,14 +26,17 @@ class ScanReport:
     observation_mode: Literal["fixture", "local-file"]
     score: Score
     findings: list[Finding]
+    observed_at: str
+    schema_version: ReportSchemaVersion = REPORT_SCHEMA_VERSION
 
 
 @dataclass(frozen=True, slots=True)
 class FindingChange:
     id: str
     title: str
-    before_status: AssessmentStatus
-    after_status: AssessmentStatus
+    before_status: AssessmentStatus | None
+    after_status: AssessmentStatus | None
+    kind: ChangeKind
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +44,7 @@ class ComparisonReport:
     before: ScanReport
     after: ScanReport
     changes: list[FindingChange]
+    schema_version: ReportSchemaVersion = REPORT_SCHEMA_VERSION
 
 
 def list_scenarios() -> list[ScenarioSummary]:
@@ -88,17 +97,40 @@ def analyze_observation(
         *analyze_cookies(cookies, scheme=observation.response_scheme),
         *analyze_cors(observation.headers),
     ]
-    return ScanReport(summary, mode, score_findings(findings), findings)
+    return ScanReport(summary, mode, score_findings(findings), findings, observation.checked_at.isoformat())
 
 
 def compare_scans(before_id: str, after_id: str) -> ComparisonReport:
-    """Compare the check statuses from two fixture runs by stable finding ID."""
-    before = run_scan(before_id)
-    after = run_scan(after_id)
+    """Run and compare two fixtures from the built-in catalog."""
+    return compare_reports(run_scan(before_id), run_scan(after_id))
+
+
+def compare_reports(before: ScanReport, after: ScanReport) -> ComparisonReport:
+    """Compare check statuses by stable ID and preserve both original reports."""
     before_by_id = {finding.id: finding for finding in before.findings}
-    changes = [
-        FindingChange(finding.id, finding.title, prior.status, finding.status)
-        for finding in after.findings
-        if (prior := before_by_id.get(finding.id)) is not None and prior.status != finding.status
-    ]
+    after_by_id = {finding.id: finding for finding in after.findings}
+    changes = []
+    for finding_id in dict.fromkeys((*before_by_id, *after_by_id)):
+        prior = before_by_id.get(finding_id)
+        current = after_by_id.get(finding_id)
+        before_status = prior.status if prior else None
+        after_status = current.status if current else None
+        if before_status == after_status:
+            continue
+        title = current.title if current else before_by_id[finding_id].title
+        changes.append(FindingChange(
+            finding_id, title, before_status, after_status, _change_kind(before_status, after_status),
+        ))
     return ComparisonReport(before, after, changes)
+
+
+def _change_kind(before: AssessmentStatus | None, after: AssessmentStatus | None) -> ChangeKind:
+    if before in _ISSUE_STATUSES and after == AssessmentStatus.PASSED:
+        return "fixed"
+    if before == AssessmentStatus.PASSED and after in _ISSUE_STATUSES:
+        return "regressed"
+    if before not in ASSESSED_STATUSES and after in ASSESSED_STATUSES:
+        return "newly_assessed"
+    if before in ASSESSED_STATUSES and after not in ASSESSED_STATUSES:
+        return "no_longer_assessed"
+    return "other"

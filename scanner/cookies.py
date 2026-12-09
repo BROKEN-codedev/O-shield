@@ -30,10 +30,10 @@ class _CookieAttributes:
 def analyze_cookies(
     set_cookie_headers: Sequence[str] | None,
     *,
-    scheme: Literal["http", "https"],
+    scheme: Literal["http", "https"] | None,
 ) -> list[Finding]:
     """Assess separate Set-Cookie values for one response without retaining names or values."""
-    if scheme not in {"http", "https"}:
+    if scheme not in {"http", "https", None}:
         raise ValueError("Response scheme must be http or https.")
     if set_cookie_headers is None:
         secure = http_only = same_site = (Status.INCONCLUSIVE, "Response headers were unavailable for this check.")
@@ -120,13 +120,15 @@ def _parse_attributes(header: str) -> _CookieAttributes | None:
     return _CookieAttributes(secure, http_only, same_site, repeated_same_site)
 
 
-def _assess_secure(cookies: list[_CookieAttributes], scheme: str, partial: bool) -> _Assessment:
+def _assess_secure(cookies: list[_CookieAttributes], scheme: str | None, partial: bool) -> _Assessment:
     if scheme == "http" and cookies:
         return Status.POTENTIAL_WEAKNESS, "This plain HTTP response included a parseable Set-Cookie field."
     if any(not cookie.secure for cookie in cookies):
         return Status.POTENTIAL_WEAKNESS, "At least one parseable Set-Cookie field omitted Secure."
     if partial:
         return _UNCERTAIN
+    if scheme is None:
+        return Status.INCONCLUSIVE, "The fields declared Secure. The response scheme was unavailable."
     return Status.PASSED, "Every observed Set-Cookie field declared Secure over HTTPS."
 
 

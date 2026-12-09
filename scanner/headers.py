@@ -101,15 +101,15 @@ _OBSERVED_HEADERS = {check.id for check in (_CSP, _HSTS, _FRAMING, _NOSNIFF, _RE
 def analyze_headers(
     headers: Mapping[str, str] | Iterable[tuple[str, str]],
     *,
-    scheme: Literal["http", "https"],
+    scheme: Literal["http", "https"] | None,
 ) -> list[Finding]:
     """Return six findings in stable order from a single response's metadata.
 
     Pass ordered pairs if a field can occur more than once. For HTTPX headers,
     use ``response.headers.multi_items()`` to preserve field order and repeats.
-    ``scheme`` describes the observed response.
+    ``scheme`` describes the observed response, with ``None`` for unknown.
     """
-    if scheme not in {"http", "https"}:
+    if scheme not in {"http", "https", None}:
         raise ValueError("Response scheme must be http or https.")
 
     fields: dict[str, list[str]] = {}
@@ -243,7 +243,9 @@ def _hsts_directives(value: str) -> dict[str, str | None] | None:
     return directives
 
 
-def _assess_hsts(values: list[str], scheme: str) -> Finding:
+def _assess_hsts(values: list[str], scheme: str | None) -> Finding:
+    if scheme is None:
+        return _HSTS.result(Status.INCONCLUSIVE, "HSTS assessment requires a known response scheme.")
     if scheme == "http":
         return _HSTS.result(Status.NOT_APPLICABLE, "Browsers ignore HSTS on plain HTTP responses.")
     if not values:

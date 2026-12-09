@@ -2,6 +2,13 @@
 
 O-Shield is an offline website security configuration auditor. Use the dashboard to explore three built-in scenarios or use the CLI to analyze metadata you captured from a system you are authorized to audit. Checks cover HTTP security headers, HTTPS availability, first-hop redirects, TLS, cookies, and CORS.
 
+## What’s new in v0.2.0
+
+- Compare two local JSON captures with `o-shield compare-files`. The CLI requires the earlier capture first and accepts equal observation times. The analysis runs entirely offline.
+- Comparisons distinguish fixes and regressions from changes in which checks have enough evidence to be assessed. Reports carry a schema version and the recorded observation times, and comparisons show the score and check coverage for each side.
+- The local dashboard and API Explorer use built-in fixtures only. Stalled requests time out after 10 seconds and can be retried with the keyboard. The dashboard preserves the last successful report after a failed scan and shows when to retry after rate limiting.
+- GitHub Actions runs Playwright checks for the fixture dashboard, report downloads, and timeout recovery on both pages alongside the Python suite and isolated container smoke test.
+
 ## Install and run locally
 
 ```sh
@@ -11,7 +18,7 @@ python -m pip install -e '.[test]'
 o-shield serve
 ```
 
-Open [the local dashboard](http://127.0.0.1:8000) or [interactive API documentation](http://127.0.0.1:8000/docs). The dashboard can rerun a fixture, compare it with the hardened fixture, and export the report as JSON.
+Open [the local dashboard](http://127.0.0.1:8000) or [interactive API documentation](http://127.0.0.1:8000/docs). The dashboard can rerun a fixture, compare it with the hardened fixture, and export the report as JSON. If a scan fails, any retained report and its download are labeled as the last successful result.
 
 ## CLI
 
@@ -45,7 +52,30 @@ For `scan-file`, combine observations for the same site in one JSON file. Read `
 }
 ```
 
-`https_outcome` accepts `verified_response`, `tls_verification_failed`, `network_error`, or `not_attempted`. The other required field is `checked_at`. A definite HTTPS outcome supplies the certificate verification result if `tls_verified` is omitted. Optional `response_scheme` defaults to `https`. Use `null` or omit `headers` when metadata was unavailable. Use `[]` for an observed response without headers.
+`https_outcome` accepts `verified_response`, `tls_verification_failed`, `network_error`, or `not_attempted`. The other required field is `checked_at`. A definite HTTPS outcome supplies the certificate verification result if `tls_verified` is omitted. Set `response_scheme` to `http` or `https` when known. Omission and `null` both mean unknown, even when a separate HTTPS observation succeeded. HSTS and any otherwise passing Secure-cookie result are inconclusive without the scheme. Independent checks such as HttpOnly and the supplied TLS results still run. Use `null` or omit `headers` when metadata was unavailable. Use `[]` for an observed response without headers.
+
+### Compare two local captures
+
+Use captures of the same endpoint under comparable conditions, such as the same method, authentication state, and redirect handling. Pass the earlier capture first. `AFTER` must have been captured at or after `BEFORE`, accounting for UTC offsets. Equal capture times are accepted. A reversed pair exits with an error and produces no report.
+
+Run these examples from the repository checkout. The source distribution and wheel omit the synthetic capture files.
+
+```sh
+o-shield compare-files examples/before.json examples/after.json
+o-shield compare-files examples/before.json examples/after.json --json
+```
+
+The [before](examples/before.json) and [after](examples/after.json) files contain synthetic observations. The after capture adds `nosniff`, so that finding is fixed. It also records the response scheme for the first time, so the HSTS finding is newly assessed. Each side has its own score and assessed/applicable count. Replace the paths with your own local captures. Both files are analyzed on your machine with the same 64 KiB per-file limit as `scan-file`. The API and dashboard accept fixture IDs only.
+
+A `fixed` finding means an individual check improved from an issue to a pass between the supplied observations. The comparison relies on you to confirm that both captures came from the same endpoint. Assessing the security of the whole site requires a separate review.
+
+### Report JSON and comparisons
+
+JSON exports have `schema_version: "1.0"`. Each scan report includes `observed_at`, an ISO 8601 timestamp derived from the recorded `checked_at`. The comparison envelope and both nested reports carry the schema version. The nested reports retain separate capture times and scores. Reports contain sanitized findings and generic local-capture labels. Input paths and raw header and cookie values stay out of the output and error messages.
+
+Comparisons match findings by stable ID and display changed statuses. `passed`, `potential_weakness`, and `misconfiguration` are assessed results. An issue becoming a pass is `fixed`, and a pass becoming an issue is `regressed`. Crossing into or out of assessed results is `newly_assessed` or `no_longer_assessed`. Other transitions remain visible as `other`. Compare the assessed/applicable counts alongside score changes because the amount of evidence can change between captures.
+
+Earlier exports lacked a schema version and capture time. A comparison change now includes `kind`, and either status can be `null` when that check was absent from a report. Consumers expecting the previous shape should accept the new fields and nullable statuses.
 
 ## API and container
 
@@ -64,6 +94,16 @@ docker run --rm -p 127.0.0.1:8000:8000 o-shield
 ```
 
 The container command publishes the dashboard on the Docker host's loopback interface. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
+
+## Browser tests
+
+```sh
+python -m pip install -e '.[test,browser]'
+python -m playwright install chromium
+python -m pytest -q browser_tests
+```
+
+Set `OSHIELD_BROWSER_EXECUTABLE` to the path of an installed Chrome or Chromium executable to use it in place of Playwright's Chromium. The browser suite runs a temporary loopback fixture server. The CI browser job runs alongside the Python matrix and Docker smoke check.
 
 ## Scope and scoring
 

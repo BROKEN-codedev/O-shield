@@ -68,6 +68,11 @@ def test_non_http_scheme_is_rejected():
         analyze_headers([], scheme="file")
 
 
+def test_hsts_cannot_be_assessed_without_response_scheme():
+    results = findings(scheme=None)
+    assert results["strict-transport-security"].status == "inconclusive"
+
+
 def test_mapping_input_keeps_the_public_analyzer_convenient_for_simulated_headers():
     results = analyze_headers({"x-content-type-options": "nosniff"}, scheme="https")
     assert {result.id: result.status for result in results}["x-content-type-options"] == "passed"

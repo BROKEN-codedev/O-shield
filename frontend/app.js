@@ -17,6 +17,18 @@ const SEVERITY_LABELS = new Map([
   ["low", "Low"],
   ["info", "Info"],
 ]);
+const CHANGE_LABELS = new Map([
+  ["fixed", "Fixed"],
+  ["regressed", "Regressed"],
+  ["newly_assessed", "Newly assessed"],
+  ["no_longer_assessed", "No longer assessed"],
+  ["other", "Other change"],
+]);
+const OBSERVATION_TIME = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "medium",
+  timeZone: "UTC",
+});
 
 const byId = (id) => document.getElementById(id);
 const scenarioSelect = byId("scenario-select");
@@ -26,7 +38,15 @@ const compareButton = byId("compare-button");
 const downloadButton = byId("download-button");
 const statusFilter = byId("status-filter");
 const feedback = byId("feedback");
-const state = { scenarios: [], report: null, pending: false };
+const state = { scenarios: [], report: null, reportStale: false, pending: false };
+
+class FixtureRequestError extends Error {
+  constructor(status, retryAfter = null) {
+    super("Fixture API request failed.");
+    this.status = status;
+    this.retryAfter = retryAfter;
+  }
+}
 
 async function request(path, body) {
   const options = { headers: { Accept: "application/json" } };
@@ -35,11 +55,54 @@ async function request(path, body) {
     options.headers["Content-Type"] = "application/json";
     options.body = JSON.stringify(body);
   }
-  const response = await fetch(path, options);
-  if (!response.ok) {
-    throw new Error("Fixture API request failed.");
+  return withFixtureDeadline(async (signal) => {
+    let response;
+    try {
+      response = await fetch(path, { ...options, signal });
+    } catch {
+      throw new FixtureRequestError(0);
+    }
+    if (!response.ok) {
+      throw new FixtureRequestError(response.status, response.headers.get("Retry-After"));
+    }
+    return response.json();
+  });
+}
+
+function retryDelay(header) {
+  const value = header?.trim() || "";
+  if (/^[0-9]+$/.test(value)) {
+    const seconds = Number(value);
+    return Number.isSafeInteger(seconds) ? seconds : null;
   }
-  return response.json();
+  const deadline = value.includes(":") ? Date.parse(value) : NaN;
+  return Number.isFinite(deadline) ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : null;
+}
+
+function fixtureErrorMessage(error, fallback) {
+  if (error instanceof FixtureTimeoutError) {
+    return error.message;
+  }
+  if (error instanceof FixtureRequestError) {
+    if (error.status === 429) {
+      const seconds = retryDelay(error.retryAfter);
+      if (seconds === null) {
+        return "Too many fixture requests. Wait a moment before trying again.";
+      }
+      if (seconds === 0) {
+        return "Too many fixture requests. You can try again now.";
+      }
+      const unit = seconds === 1 ? "second" : "seconds";
+      return `Too many fixture requests. Wait ${seconds} ${unit} before trying again.`;
+    }
+    if ([400, 404, 413, 415, 422].includes(error.status)) {
+      return "The fixture request was invalid. Select a scenario and try again, or reload to refresh the list.";
+    }
+    if (error.status === 0) {
+      return "Could not connect to the local fixture service. Make sure O-Shield is running, then try again.";
+    }
+  }
+  return fallback;
 }
 
 function notify(message, isError = false) {
@@ -60,11 +123,41 @@ function updateControls() {
   scanButton.textContent = selected && selected.id === current?.id ? "Rescan" : "Run scan";
   retryButton.disabled = state.pending;
   downloadButton.disabled = !current;
+  downloadButton.textContent = state.reportStale ? "Download last successful JSON" : "Download JSON";
+  const freshness = byId("report-freshness");
+  freshness.hidden = !state.reportStale;
+  freshness.textContent = state.reportStale ? `Showing the last successful report for ${current.title}.` : "";
   compareButton.hidden = !hasHardened || current?.id === HARDENED_SCENARIO;
   compareButton.disabled = state.pending || !current;
 }
 
+function isFinding(finding) {
+  if (!finding) {
+    return false;
+  }
+  const fields = ["id", "title", "category", "description", "severity", "status", "evidence", "reference"];
+  return fields.every((field) => typeof finding[field] === "string")
+    && (finding.remediation === null || typeof finding.remediation === "string");
+}
+
+function isReportFor(report, scenarioId) {
+  const score = report?.score;
+  return report?.scenario?.id === scenarioId
+    && typeof report.scenario.title === "string"
+    && typeof report.scenario.description === "string"
+    && report.observation_mode === "fixture"
+    && report.schema_version === "1.0"
+    && typeof report.observed_at === "string"
+    && Number.isFinite(Date.parse(report.observed_at))
+    && score
+    && (score.value === null || Number.isFinite(score.value))
+    && [score.assessed, score.total, score.coverage].every(Number.isFinite)
+    && Array.isArray(report.findings)
+    && report.findings.every(isFinding);
+}
+
 async function loadScenarios() {
+  const restoreRetryFocus = document.activeElement === retryButton;
   state.pending = true;
   retryButton.hidden = true;
   updateControls();
@@ -77,17 +170,25 @@ async function loadScenarios() {
     }
     byId("scenario-description").textContent = selectedScenario()?.description || "No scenarios are available.";
     notify("");
-  } catch {
+  } catch (error) {
     state.scenarios = [];
     retryButton.hidden = false;
     byId("scenario-description").textContent = "Fixture scenarios could not be loaded.";
-    notify("Retry loading to reconnect to the fixture API.", true);
+    notify(error instanceof FixtureTimeoutError
+      ? "Loading fixture scenarios timed out. Select Retry loading to try again."
+      : "Retry loading to reconnect to the fixture API.", true);
   } finally {
     state.pending = false;
     updateControls();
+    if (restoreRetryFocus && !retryButton.hidden && document.activeElement === document.body) {
+      retryButton.focus();
+    }
   }
   if (selectedScenario()) {
     await runScan();
+    if (restoreRetryFocus && document.activeElement === document.body) {
+      scanButton.focus();
+    }
   }
 }
 
@@ -101,13 +202,21 @@ async function runScan() {
   updateControls();
   notify("Running fixture scan…");
   try {
-    state.report = await request("/api/scans", { scenario_id: scenario.id });
+    const report = await request("/api/scans", { scenario_id: scenario.id });
+    if (!isReportFor(report, scenario.id)) {
+      throw new Error("Fixture API returned an invalid scan report.");
+    }
     statusFilter.value = "";
     byId("comparison").hidden = true;
-    renderReport();
+    renderReport(report);
+    state.report = report;
+    state.reportStale = false;
     notify("Fixture scan complete.");
-  } catch {
-    notify("The fixture scan could not be completed. Try running it again.", true);
+  } catch (error) {
+    state.reportStale = Boolean(state.report);
+    const retained = state.reportStale ? " The last successful report is still available." : "";
+    const message = fixtureErrorMessage(error, "The fixture scan could not be completed. Try running it again.");
+    notify(message + retained, true);
   } finally {
     state.pending = false;
     updateControls();
@@ -117,10 +226,15 @@ async function runScan() {
   }
 }
 
-function renderReport() {
-  const { scenario, score, findings } = state.report;
+function renderReport(report) {
+  const { scenario, score, findings, observed_at: observation, schema_version: schemaVersion } = report;
   byId("report-title").textContent = scenario.title;
   byId("report-description").textContent = scenario.description;
+  const time = byId("report-observed-at");
+  time.dateTime = observation;
+  time.textContent = `${OBSERVATION_TIME.format(new Date(observation))} UTC`;
+  byId("report-schema-version").textContent = schemaVersion;
+  byId("report-metadata").hidden = false;
 
   const scoreAvailable = score.value !== null;
   byId("score-value").textContent = scoreAvailable ? score.value : "—";
@@ -135,7 +249,7 @@ function renderReport() {
   byId("coverage-value").textContent = coverage === null ? "—" : `${coverage}%`;
   byId("coverage-meter").hidden = coverage === null;
   byId("coverage-meter").value = coverage ?? 0;
-  byId("coverage-note").textContent = `${score.assessed} of ${score.total} applicable checks assessed.`;
+  byId("coverage-note").textContent = coverageText(score);
 
   const misconfigurations = findings.filter(({ status }) => status === "misconfiguration").length;
   const weaknesses = findings.filter(({ status }) => status === "potential_weakness").length;
@@ -143,7 +257,7 @@ function renderReport() {
   byId("attention-note").textContent = `${misconfigurations} misconfiguration${misconfigurations === 1 ? "" : "s"} · ${weaknesses} potential weakness${weaknesses === 1 ? "" : "es"}`;
   byId("report").hidden = false;
   byId("findings-section").hidden = false;
-  renderFindings();
+  renderFindings(findings);
 }
 
 function createNode(tagName, text, className) {
@@ -216,8 +330,7 @@ function makeFinding(finding) {
   return details;
 }
 
-function renderFindings() {
-  const findings = state.report.findings;
+function renderFindings(findings) {
   const selectedStatus = statusFilter.value;
   const matching = findings.filter((finding) => !selectedStatus || finding.status === selectedStatus);
   byId("findings").replaceChildren(...matching.map(makeFinding));
@@ -229,6 +342,10 @@ function scoreText({ score }) {
   return score.value === null ? "Score unavailable" : `${score.value} / 100`;
 }
 
+function coverageText({ assessed, total }) {
+  return `${assessed} of ${total} applicable checks assessed.`;
+}
+
 function comparisonStatus(value) {
   return value === null ? "Not in report" : STATUS_LABELS.get(value) || "Unknown";
 }
@@ -236,15 +353,20 @@ function comparisonStatus(value) {
 function renderComparison({ before, after, changes }) {
   byId("before-name").textContent = before.scenario.title;
   byId("before-score").textContent = scoreText(before);
+  byId("before-coverage").textContent = coverageText(before.score);
   byId("after-name").textContent = after.scenario.title;
   byId("after-score").textContent = scoreText(after);
+  byId("after-coverage").textContent = coverageText(after.score);
   byId("comparison-summary").textContent = changes.length
     ? `${changes.length} finding status${changes.length === 1 ? " changed." : "es changed."}`
     : "No finding statuses changed.";
   const entries = changes.map((change) => {
     const item = createNode("li");
     const transition = `${comparisonStatus(change.before_status)} → ${comparisonStatus(change.after_status)}`;
-    item.append(createNode("strong", change.title), createNode("span", transition));
+    const changeDetails = createNode("span", undefined, "change-details");
+    const kind = CHANGE_LABELS.has(change.kind) ? change.kind : "other";
+    changeDetails.append(makeBadge(CHANGE_LABELS, kind, "Change"), createNode("span", transition));
+    item.append(createNode("strong", change.title), changeDetails);
     return item;
   });
   byId("comparison-changes").replaceChildren(...entries);
@@ -266,8 +388,8 @@ async function compareScenarios() {
     });
     renderComparison(comparison);
     notify("Fixture comparison ready.");
-  } catch {
-    notify("The fixture comparison could not be completed. Try again.", true);
+  } catch (error) {
+    notify(fixtureErrorMessage(error, "The fixture comparison could not be completed. Try again."), true);
   } finally {
     state.pending = false;
     updateControls();
@@ -286,7 +408,8 @@ function downloadReport() {
   const url = URL.createObjectURL(file);
   const link = createNode("a");
   const scenario = state.report.scenario.id.replace(/[^a-z0-9-]/gi, "");
-  link.download = `o-shield-${scenario}.json`;
+  const freshness = state.reportStale ? "-last-successful" : "";
+  link.download = `o-shield-${scenario}${freshness}.json`;
   link.href = url;
   document.body.append(link);
   link.click();
@@ -305,7 +428,7 @@ scenarioSelect.addEventListener("change", () => {
 retryButton.addEventListener("click", loadScenarios);
 compareButton.addEventListener("click", compareScenarios);
 downloadButton.addEventListener("click", downloadReport);
-statusFilter.addEventListener("change", renderFindings);
+statusFilter.addEventListener("change", () => renderFindings(state.report.findings));
 byId("close-comparison").addEventListener("click", () => {
   byId("comparison").hidden = true;
   compareButton.focus();

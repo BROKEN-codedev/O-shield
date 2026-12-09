@@ -89,3 +89,46 @@ def test_unknown_http_headers_preserve_scheme_based_inapplicability(tmp_path):
     for finding_id in ("cors-policy", "cookie-secure"):
         assert findings[finding_id].status == "inconclusive"
         assert "headers" in findings[finding_id].evidence
+
+
+@pytest.mark.parametrize(("scheme_field", "hsts_status", "secure_status"), [
+    ({}, "inconclusive", "inconclusive"),
+    ({"response_scheme": None}, "inconclusive", "inconclusive"),
+    ({"response_scheme": "http"}, "not_applicable", "potential_weakness"),
+    ({"response_scheme": "https"}, "passed", "passed"),
+], ids=["omitted", "null", "http", "https"])
+def test_response_scheme_controls_only_scheme_dependent_findings(
+    tmp_path, scheme_field, hsts_status, secure_status,
+):
+    source = tmp_path / "observation.json"
+    source.write_text(json.dumps({
+        "checked_at": "2026-12-08T12:00:00Z",
+        "https_outcome": "verified_response",
+        "headers": [
+            ["Content-Type", "text/html"],
+            ["Strict-Transport-Security", "max-age=31536000"],
+            ["X-Content-Type-Options", "nosniff"],
+            ["Set-Cookie", "preference=fixture; Secure; HttpOnly; SameSite=Lax"],
+        ],
+        **scheme_field,
+    }))
+
+    findings = {item.id: item for item in scan_file(source).findings}
+    assert findings["strict-transport-security"].status == hsts_status
+    assert findings["cookie-secure"].status == secure_status
+    assert findings["cookie-httponly"].status == "passed"
+    assert findings["cookie-samesite"].status == "passed"
+    assert findings["x-content-type-options"].status == "passed"
+    assert findings["https-availability"].status == "passed"
+
+
+def test_local_import_rejects_unsupported_response_scheme(tmp_path):
+    source = tmp_path / "observation.json"
+    source.write_text(json.dumps({
+        "checked_at": "2026-12-08T12:00:00Z",
+        "https_outcome": "not_attempted",
+        "response_scheme": "private-scheme",
+    }))
+
+    with pytest.raises(InvalidObservation, match=r"^The observation file does not match the expected schema\.$"):
+        scan_file(source)

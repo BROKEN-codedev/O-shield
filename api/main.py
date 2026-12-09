@@ -12,7 +12,7 @@ from api.routes.scans import router
 from scanner.validators import UnknownScenario
 
 _DASHBOARD = Path(__file__).resolve().parent.parent / "frontend"
-_PUBLIC_ASSETS = {"app.js", "styles.css", "api-docs.js"}
+_PUBLIC_ASSETS = {"app.js", "styles.css", "api-docs.js", "fixture-deadline.js"}
 _DOCUMENT_HEADERS = {
     "Content-Security-Policy": (
         "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
@@ -23,6 +23,7 @@ _DOCUMENT_HEADERS = {
 
 app = FastAPI(
     title="O-Shield",
+    version="0.2.0",
     description="Offline website configuration analysis using built-in fixtures.",
     docs_url=None,
     redoc_url=None,

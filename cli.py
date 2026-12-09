@@ -5,10 +5,11 @@ import json
 import sys
 from collections.abc import Sequence
 from dataclasses import asdict
+from datetime import datetime
 from pathlib import Path
 from typing import NoReturn
 
-from scanner.engine import ComparisonReport, ScanReport, compare_scans, list_scenarios, run_scan
+from scanner.engine import ComparisonReport, ScanReport, compare_reports, compare_scans, list_scenarios, run_scan
 from scanner.observations import InvalidObservation, scan_file
 from scanner.scoring import Score
 from scanner.validators import UnknownScenario
@@ -38,7 +39,11 @@ def _parser() -> argparse.ArgumentParser:
     compare.add_argument("before_id", help="Baseline fixture ID")
     compare.add_argument("after_id", help="Comparison fixture ID")
 
-    for command in (scan, local_scan, compare):
+    local_compare = commands.add_parser("compare-files", help="Compare two local JSON observations")
+    local_compare.add_argument("before", type=Path, help="Path to the baseline observation")
+    local_compare.add_argument("after", type=Path, help="Path to the follow-up observation")
+
+    for command in (scan, local_scan, compare, local_compare):
         command.add_argument("--json", action="store_true", help="Print a structured JSON report")
 
     serve = commands.add_parser("serve", help="Serve the fixture dashboard on 127.0.0.1")
@@ -62,13 +67,15 @@ def _print_scan(report: ScanReport) -> None:
 
 
 def _print_comparison(report: ComparisonReport) -> None:
-    print("Fixture comparison")
-    print(f"Before: {report.before.scenario.title} ({_format_score(report.before.score)})")
-    print(f"After: {report.after.scenario.title} ({_format_score(report.after.score)})")
+    print("Fixture comparison" if report.before.observation_mode == "fixture" else "Local capture comparison")
+    for label, side in (("Before", report.before), ("After", report.after)):
+        print(f"{label}: {side.scenario.title} at {side.observed_at}, score {_format_score(side.score)}")
     if not report.changes:
         print("No finding status changed.")
     for change in report.changes:
-        print(f"- {change.title}: {change.before_status} -> {change.after_status}")
+        before = change.before_status or "not in report"
+        after = change.after_status or "not in report"
+        print(f"- {change.title}: {before} -> {after} ({change.kind.replace('_', ' ')})")
 
 
 def _serve(port: int) -> None:
@@ -104,6 +111,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "compare":
             report = compare_scans(args.before_id, args.after_id)
+        elif args.command == "compare-files":
+            before = scan_file(args.before)
+            after = scan_file(args.after)
+            if datetime.fromisoformat(after.observed_at) < datetime.fromisoformat(before.observed_at):
+                print("AFTER must be captured at or after BEFORE. Check the capture order.", file=sys.stderr)
+                return 2
+            report = compare_reports(before, after)
         elif args.command == "scan-file":
             report = scan_file(args.path)
         else:

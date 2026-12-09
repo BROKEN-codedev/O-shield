@@ -1,0 +1,10 @@
+{
+  "checked_at": "2026-12-08T12:00:00Z",
+  "https_outcome": "verified_response",
+  "http_status": 200,
+  "headers": [
+    ["Content-Type", "text/html"],
+    ["Strict-Transport-Security", "max-age=31536000"],
+    ["Set-Cookie", "demo=example-only; Secure; SameSite=Lax"]
+  ]
+}

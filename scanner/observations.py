@@ -36,7 +36,7 @@ class _ObservationInput(BaseModel):
     http_status: _HttpStatus | None = None
     redirect_scheme: Literal["http", "https"] | None = None
     redirect_same_host: bool | None = None
-    response_scheme: Literal["http", "https"] = "https"
+    response_scheme: Literal["http", "https"] | None = None
     headers: _Headers | None = None
     tls_verified: bool | None = None
     certificate_expires_at: AwareDatetime | None = None

@@ -39,6 +39,12 @@ def test_http_cookie_observation_cannot_pass_secure_check():
     assert item.status == "potential_weakness"
 
 
+def test_unknown_scheme_preserves_known_secure_attribute_omission():
+    item = _assess_cookies(["preference=fixture; HttpOnly; SameSite=Lax"], scheme=None)["cookie-secure"]
+
+    assert item.status == "potential_weakness"
+
+
 @pytest.mark.parametrize("attributes,status", [
     ("SameSite=None", "misconfiguration"),
     ("SameSite=None; Secure", "informational"),

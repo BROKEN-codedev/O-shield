@@ -16,7 +16,7 @@ class Observation:
     http_status: int | None = None
     redirect_scheme: Literal["http", "https"] | None = None
     redirect_same_host: bool | None = None
-    response_scheme: Literal["http", "https"] = "https"
+    response_scheme: Literal["http", "https"] | None = None
     headers: tuple[tuple[str, str], ...] | None = None
     tls_verified: bool | None = None
     certificate_expires_at: datetime | None = None

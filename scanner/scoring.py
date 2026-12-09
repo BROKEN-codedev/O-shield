@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from scanner.models import AssessmentStatus as Status
 from scanner.models import Finding
 
+ASSESSED_STATUSES = frozenset({Status.PASSED, Status.POTENTIAL_WEAKNESS, Status.MISCONFIGURATION})
+
 
 @dataclass(frozen=True, slots=True)
 class Score:
@@ -22,7 +24,7 @@ def score_findings(findings: Sequence[Finding]) -> Score:
         if finding.status not in {Status.INFORMATIONAL, Status.NOT_APPLICABLE}
     ]
     total = len(applicable)
-    assessed = sum(finding.status != Status.INCONCLUSIVE for finding in applicable)
+    assessed = sum(finding.status in ASSESSED_STATUSES for finding in applicable)
     if not assessed:
         return Score(value=None, assessed=0, total=total, coverage=0)
 

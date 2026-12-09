@@ -40,6 +40,8 @@ def test_scan_returns_a_structured_fixture_report():
     assert response.status_code == 200
     report = response.json()
     assert report["observation_mode"] == "fixture"
+    assert report["schema_version"] == "1.0"
+    assert report["observed_at"] == "2026-12-08T12:00:00+00:00"
     assert report["scenario"]["id"] == "needs-attention"
     assert report["score"]["total"] == len(report["findings"])
     assert any(item["remediation"] for item in report["findings"])
@@ -55,8 +57,11 @@ def test_comparison_returns_results_for_both_requested_fixtures():
     report = response.json()
     assert report["before"]["scenario"]["id"] == "needs-attention"
     assert report["after"]["scenario"]["id"] == "hardened"
+    assert report["schema_version"] == "1.0"
+    assert report["before"]["observed_at"] == report["after"]["observed_at"] == "2026-12-08T12:00:00+00:00"
     assert report["changes"]
     assert any(change["before_status"] != change["after_status"] for change in report["changes"])
+    assert any(change["kind"] == "fixed" for change in report["changes"])
 
 
 def test_unknown_fixture_id_is_rejected_without_reflecting_input():

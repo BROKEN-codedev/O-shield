@@ -33,6 +33,7 @@ SCENARIOS = MappingProxyType({
             checked_at=_CHECKED_AT,
             https_outcome=HttpsOutcome.VERIFIED_RESPONSE,
             http_status=200,
+            response_scheme="https",
             headers=(
                 ("Content-Type", "text/html; charset=utf-8"),
                 ("Content-Security-Policy", "script-src *"),
@@ -59,6 +60,7 @@ SCENARIOS = MappingProxyType({
             http_status=308,
             redirect_scheme="https",
             redirect_same_host=True,
+            response_scheme="https",
             headers=(
                 ("Content-Type", "text/html; charset=utf-8"),
                 ("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'"),

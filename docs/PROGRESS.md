@@ -1,6 +1,14 @@
 # O-Shield progress
 
-## Current handoff · December 8, 2026
+## Current handoff · December 9, 2026
+
+- **v0.2** — Unknown schemes stay unknown in local captures. The shared engine compares stable finding IDs, classifies changes in evidence separately from fixes and regressions, and emits versioned reports with the original observation times. The dashboard shows per-side coverage, retains the last successful result after scan failures, and labels its download. `compare-files` analyzes both captures through the bounded local importer. [Report format and examples](../README.md#compare-two-local-captures)
+- **Review fixes** — Local file comparisons enforce capture order by instant and allow equal times. The README describes comparable capture conditions and the limits of a fixed finding. Fixture comparison failures share the scan error handling, including rate-limit guidance.
+- **Client reliability** — The dashboard and API Explorer abort local fixture requests after 10 seconds, including while reading the body. Timed-out user actions show retry guidance and restore controls and keyboard focus. A failed scan keeps the last successful report available for download. The README identifies the synthetic capture examples as checkout-only.
+- **Verification** — All 210 Python tests and nine Playwright tests passed on macOS using Python 3.14.6 and Chrome. The two new browser cases reproduced the stall before the fix and verified timeout and retry against a stalled loopback response body after the fix. The synthetic comparison returned versioned JSON in chronological order and exited with code 2 and empty stdout in reverse. Dependency, JavaScript syntax, and Git whitespace checks passed. Inspected the built source distribution and wheel for the deadline script and example files. The container passed the existing smoke check and served the deadline script as a packaged asset with networking disabled and no host ports published. Earlier v0.2 verification also covered Linux Python 3.11.
+- **Release checks** — The CI workflow runs browser checks alongside the Python matrix and isolated Docker smoke check. Hosted CI status is recorded in GitHub Actions. Local captures remain CLI-only and the API accepts fixture IDs. [Hosted CI](https://github.com/BROKEN-codedev/O-shield/actions)
+
+## Offline MVP · December 8, 2026
 
 - **Milestone** — The offline release candidate is implemented and reviewed. It supports bundled scenarios, CLI import of bounded local observations, sanitized findings, coverage-aware scoring, and status comparisons. FastAPI serves the local dashboard and API Explorer. [Architecture](ARCHITECTURE.md)
 - **Evidence** — All 183 tests passed on macOS Python 3.14.6 and on Linux Python 3.11.18, 3.12.16, 3.13.18, and 3.14.10. The measured scanner and API code had 98% combined statement and branch coverage. The CLI subprocess tests and JavaScript syntax checks passed. Chrome exercised the local dashboard and API Explorer at 1280, 390, and 320 px and verified keyboard focus, report downloads, and stale-response handling.

@@ -1,0 +1,14 @@
+{
+  "checked_at": "2026-12-09T12:00:00Z",
+  "https_outcome": "verified_response",
+  "http_status": 308,
+  "redirect_scheme": "https",
+  "redirect_same_host": true,
+  "response_scheme": "https",
+  "headers": [
+    ["Content-Type", "text/html"],
+    ["Strict-Transport-Security", "max-age=31536000"],
+    ["X-Content-Type-Options", "nosniff"],
+    ["Set-Cookie", "demo=example-only; Secure; HttpOnly; SameSite=Lax"]
+  ]
+}

@@ -64,15 +64,19 @@ form.addEventListener("submit", async (event) => {
   responseStatus.textContent = "Sending request…";
   responseBody.textContent = "";
   try {
-    const response = await fetch(operation.path, options);
-    const data = await response.json();
+    const { status, data } = await withFixtureDeadline(async (signal) => {
+      const response = await fetch(operation.path, { ...options, signal });
+      return { status: response.status, data: await response.json() };
+    });
     if (requestRevision === selectionRevision) {
-      responseStatus.textContent = `HTTP ${response.status}`;
+      responseStatus.textContent = `HTTP ${status}`;
       responseBody.textContent = JSON.stringify(data, null, 2);
     }
-  } catch {
+  } catch (error) {
     if (requestRevision === selectionRevision) {
-      responseStatus.textContent = "The local API response could not be read.";
+      responseStatus.textContent = error instanceof FixtureTimeoutError
+        ? error.message
+        : "The local API response could not be read.";
     }
   } finally {
     button.disabled = false;
@@ -83,8 +87,10 @@ form.addEventListener("submit", async (event) => {
 });
 
 selectOperation();
-fetch("/api/openapi.json")
-  .then((response) => (response.ok ? response.json() : null))
+withFixtureDeadline(async (signal) => {
+  const response = await fetch("/api/openapi.json", { signal });
+  return response.ok ? response.json() : null;
+})
   .then((document) => {
     schema = document;
     showDescription();

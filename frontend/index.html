@@ -6,6 +6,7 @@
     <meta name="color-scheme" content="light">
     <title>Security dashboard · O-Shield</title>
     <link rel="stylesheet" href="/assets/styles.css">
+    <script src="/assets/fixture-deadline.js" defer></script>
     <script src="/assets/app.js" defer></script>
   </head>
   <body>
@@ -49,6 +50,10 @@
           <div>
             <h2 id="report-title">Scan report</h2>
             <p id="report-description"></p>
+            <p id="report-metadata" class="report-metadata" hidden>
+              Observed <time id="report-observed-at"></time> · Schema <span id="report-schema-version"></span>
+            </p>
+            <p id="report-freshness" class="retained-report" hidden></p>
           </div>
           <div class="report-actions">
             <button id="compare-button" class="button button-secondary" type="button" disabled>Compare with hardened</button>
@@ -86,8 +91,16 @@
           <button id="close-comparison" class="button button-secondary" type="button">Close comparison</button>
         </div>
         <dl class="comparison-scores">
-          <div><dt id="before-name">Before</dt><dd id="before-score">—</dd></div>
-          <div><dt id="after-name">After</dt><dd id="after-score">—</dd></div>
+          <div>
+            <dt><span class="comparison-side">Before</span><span id="before-name"></span></dt>
+            <dd id="before-score">—</dd>
+            <dd id="before-coverage" class="comparison-coverage"></dd>
+          </div>
+          <div>
+            <dt><span class="comparison-side">After</span><span id="after-name"></span></dt>
+            <dd id="after-score">—</dd>
+            <dd id="after-coverage" class="comparison-coverage"></dd>
+          </div>
         </dl>
         <ul id="comparison-changes" class="changes"></ul>
       </section>

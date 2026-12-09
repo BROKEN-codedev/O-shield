@@ -150,6 +150,18 @@ h2 {
 
 .intro p { margin-top: .6rem; max-width: 54ch; }
 .section-heading p, .scenario-panel p { margin-top: .35rem; font-size: .9rem; }
+.section-heading .report-metadata { font-size: .8rem; }
+
+.section-heading .retained-report {
+  display: inline-block;
+  margin-top: .55rem;
+  padding: .3rem .55rem;
+  border-radius: .4rem;
+  color: #69470a;
+  background: #fff0cb;
+  font-size: .81rem;
+  font-weight: 650;
+}
 
 .scenario-panel {
   display: flex;
@@ -317,10 +329,10 @@ button:disabled, select:disabled { opacity: .58; cursor: default; }
 
 .finding-body a { justify-self: start; font-weight: 620; }
 .badge { background: #eef2ee; color: #3f5148; }
-.badge.passed, .badge.info { background: #e0f4e8; color: #174b32; }
+.badge.passed, .badge.info, .badge.fixed { background: #e0f4e8; color: #174b32; }
 .badge.potential_weakness, .badge.medium { background: #fff0cb; color: #69470a; }
-.badge.misconfiguration, .badge.high, .badge.critical { background: #fbe3df; color: #822f24; }
-.badge.inconclusive { background: #e8edf9; color: #3f507a; }
+.badge.misconfiguration, .badge.high, .badge.critical, .badge.regressed { background: #fbe3df; color: #822f24; }
+.badge.inconclusive, .badge.newly_assessed, .badge.no_longer_assessed { background: #e8edf9; color: #3f507a; }
 .empty-state { padding: .9rem 1.15rem; font-size: .88rem; color: var(--muted); }
 
 .comparison { padding: 1.25rem 1.45rem; }
@@ -334,6 +346,8 @@ button:disabled, select:disabled { opacity: .58; cursor: default; }
 .comparison-scores div { padding: .7rem .85rem; border-radius: .65rem; background: #edf6ef; }
 .comparison-scores dt { color: var(--muted); overflow-wrap: anywhere; }
 .comparison-scores dd { margin: .1rem 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.comparison-side { display: block; font-weight: 500; font-size: .75rem; }
+.comparison-scores .comparison-coverage { font-size: .8rem; font-weight: 500; color: var(--muted); }
 .changes { list-style: none; margin: .75rem 0 0; padding: 0; }
 
 .changes li {
@@ -347,7 +361,13 @@ button:disabled, select:disabled { opacity: .58; cursor: default; }
   overflow-wrap: anywhere;
 }
 
-.changes li > span:last-child { color: var(--muted); }
+.change-details {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .3rem .55rem;
+  color: var(--muted);
+}
 
 .api-explorer {
   width: min(100% - 2rem, 52rem);
