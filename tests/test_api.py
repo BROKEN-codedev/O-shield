@@ -43,7 +43,10 @@ def test_scan_returns_a_structured_fixture_report():
     assert report["schema_version"] == "1.0"
     assert report["observed_at"] == "2026-12-08T12:00:00+00:00"
     assert report["scenario"]["id"] == "needs-attention"
-    assert report["score"]["total"] == len(report["findings"])
+    assert len(report["findings"]) == 16
+    assert report["score"]["total"] == sum(
+        item["status"] not in {"informational", "not_applicable"} for item in report["findings"]
+    )
     assert any(item["remediation"] for item in report["findings"])
 
 

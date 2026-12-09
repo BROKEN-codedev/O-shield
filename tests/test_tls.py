@@ -97,8 +97,14 @@ def test_expiry_timestamp_outside_utc_datetime_range_is_inconclusive():
 
 @pytest.mark.parametrize("version,cipher,status", [
     ("TLSv1", "ECDHE-RSA-RC4-SHA", "potential_weakness"),
+    (None, "RC4-SHA", "potential_weakness"),
+    ("TLSv1.2", "DES-CBC3-SHA", "potential_weakness"),
     ("TLSv1.2", "ECDHE-RSA-AES128-GCM-SHA256", "passed"),
     ("TLSv1.3", "ECDHE-RSA-AES128-GCM-SHA256", "inconclusive"),
+    ("TLSv1.3", "ECDHE-RSA-RC4-SHA", "inconclusive"),
+    ("opaque-version-fixture", "RC4-SHA", "inconclusive"),
+    (None, "TLS_AES_128_GCM_SHA256", "inconclusive"),
+    ("TLSv1.2", "opaque-RC4-fixture", "inconclusive"),
     ("TLSv1.2", "opaque-cipher-fixture", "inconclusive"),
 ])
 def test_negotiated_cipher_uses_a_bounded_baseline(version, cipher, status):
@@ -107,6 +113,21 @@ def test_negotiated_cipher_uses_a_bounded_baseline(version, cipher, status):
     assert results["tls-negotiated-cipher"].status == status
     if version == "TLSv1":
         assert results["tls-negotiated-version"].status == "potential_weakness"
+
+
+@pytest.mark.parametrize("version,status", [
+    (" TLSv1.2 ", "passed"),
+    ("TLSv1.3", "passed"),
+    ("TLSv1.1", "potential_weakness"),
+    ("TLSv1.0", "potential_weakness"),
+    (None, "inconclusive"),
+    ("TLSv1.4", "inconclusive"),
+])
+def test_negotiated_version_uses_only_its_own_observation(version, status):
+    result = _check_tls(verified=None, expires_at=None, version=version, cipher=None)
+
+    assert result["tls-negotiated-version"].status == status
+    assert result["tls-negotiated-cipher"].status == "inconclusive"
 
 
 def test_tls_report_omits_unrecognized_metadata_values():

@@ -12,6 +12,9 @@ _OWS = " \t"
 _TOKEN = r"[!#$%&'*+.^_`|~\w-]+"
 _QUOTED_STRING = r'"(?:[\t \x21\x23-\x5b\x5d-\x7e\x80-\xff]|\\[\t \x21-\x7e\x80-\xff])*"'
 _FIELD_VALUE = rf"(?:{_TOKEN}|{_QUOTED_STRING})"
+_LIST_MEMBER = re.compile(
+    rf"(?:[\t\x20-\x21\x23-\x2b\x2d-\x7e\x80-\xff]|{_QUOTED_STRING})*(?=,|\Z)",
+)
 _MEDIA_TYPE = re.compile(
     rf"({_TOKEN}/{_TOKEN})(?:[ \t]*;[ \t]*(?:{_TOKEN}={_FIELD_VALUE})?)*", re.ASCII,
 )
@@ -31,7 +34,8 @@ _REFERRER_PRIVATE = {
 _REFERRER_PERMISSIVE = {
     "unsafe-url", "no-referrer-when-downgrade", "origin", "origin-when-cross-origin",
 }
-_PERMISSIONS_ENTRY = re.compile(r"([a-z][a-z0-9-]*)=(\*|\( *(?:self *)?\))")
+_REFERRER_TOKEN = re.compile(r"[A-Za-z-]+")
+_PERMISSIONS_ENTRY = re.compile(r"([a-z][a-z0-9-]*)=(self|\*|\( *(?:(?:self|\*) *)?\))")
 _SENSITIVE_FEATURES = {"camera", "microphone", "geolocation"}
 _REFERENCE_BASE = "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/"
 
@@ -136,9 +140,25 @@ def _document_context(values: list[str]) -> bool | None:
     if len(values) != 1:
         return None
     match = _MEDIA_TYPE.fullmatch(values[0])
-    if match is None:
+    if match is None or "*" in match[1].split("/"):
         return None
     return match[1].lower() in _HTML_TYPES
+
+
+def _split_field_list(values: list[str]) -> list[str] | None:
+    """Read members in wire order while leaving quoted strings intact."""
+    combined = ", ".join(values)
+    members = []
+    position = 0
+    while True:
+        match = _LIST_MEMBER.match(combined, position)
+        if match is None:
+            return None
+        members.append(match[0].strip(_OWS))
+        position = match.end()
+        if position == len(combined):
+            return members
+        position += 1
 
 
 def _scope_document(check: _Check, is_html: bool | None) -> Finding | None:
@@ -190,6 +210,10 @@ def _assess_csp(
         return _CSP.result(
             Status.MISCONFIGURATION, "The enforcing CSP field has no directives.", Severity.LOW,
         )
+    if "sandbox" in policy:
+        return _CSP.result(
+            Status.INCONCLUSIVE, "The CSP sandbox can independently restrict script execution.",
+        )
     if {"script-src-elem", "script-src-attr"} & policy.keys():
         return _CSP.result(
             Status.INCONCLUSIVE, "Separate controls for script elements or attributes need review.",
@@ -214,9 +238,9 @@ def _assess_csp(
             Status.POTENTIAL_WEAKNESS,
             "The script directive contains a broadly permissive source or keyword.", Severity.MEDIUM,
         )
-    if sources in (set(), {"'none'"}, {"'self'"}):
+    if sources <= {"'none'", "'self'"}:
         return _CSP.result(
-            Status.PASSED, "The script source list is empty or uses only 'none' or 'self'.",
+            Status.PASSED, "The script source list is empty or limited to 'none' and 'self'.",
         )
     return _CSP.result(
         Status.INCONCLUSIVE, "The script source list needs review against the application's needs.",
@@ -252,6 +276,11 @@ def _assess_hsts(values: list[str], scheme: str | None) -> Finding:
         return _HSTS.result(Status.POTENTIAL_WEAKNESS, "This HTTPS response did not include HSTS.", Severity.LOW)
 
     # RFC 6797 specifies the first field when the response repeats HSTS.
+    first_members = _split_field_list(values[:1])
+    if first_members is not None and len(first_members) > 1:
+        return _HSTS.result(
+            Status.INCONCLUSIVE, "The first HSTS field may combine multiple values. Preserve field boundaries.",
+        )
     directives = _hsts_directives(values[0])
     if directives is None:
         directives = {}
@@ -287,7 +316,7 @@ def _assess_framing(
     ]
     if any(sources in ({"'none'"}, {"'self'"}) for sources in ancestors):
         return _FRAMING.result(
-            Status.PASSED, "An enforced frame-ancestors policy uses only 'none' or 'self'.",
+            Status.PASSED, "An enforcing frame-ancestors directive declares only 'none' or 'self'.",
         )
     if ancestors:
         if all(sources == {"*"} for sources in ancestors):
@@ -304,10 +333,14 @@ def _assess_framing(
             Status.POTENTIAL_WEAKNESS,
             "No frame-ancestors directive or X-Frame-Options header was observed.", Severity.MEDIUM,
         )
-    if len(values) != 1 or "," in values[0]:
-        return _FRAMING.result(Status.INCONCLUSIVE, "X-Frame-Options had multiple values.")
-    if values[0].lower() in {"deny", "sameorigin"}:
-        return _FRAMING.result(Status.PASSED, "X-Frame-Options uses DENY or SAMEORIGIN.")
+    members = _split_field_list(values)
+    if members is None:
+        return _FRAMING.result(Status.INCONCLUSIVE, "X-Frame-Options contained malformed field data.")
+    options = {member.lower() for member in members}
+    if len(options) > 1:
+        return _FRAMING.result(Status.INCONCLUSIVE, "X-Frame-Options contained conflicting values.")
+    if options <= {"deny", "sameorigin"}:
+        return _FRAMING.result(Status.PASSED, "X-Frame-Options consistently declares DENY or SAMEORIGIN.")
     return _FRAMING.result(
         Status.MISCONFIGURATION, "X-Frame-Options requires DENY or SAMEORIGIN.", Severity.LOW,
     )
@@ -316,13 +349,14 @@ def _assess_framing(
 def _assess_nosniff(values: list[str]) -> Finding:
     if not values:
         return _NOSNIFF.result(Status.POTENTIAL_WEAKNESS, "The response did not declare nosniff.", Severity.LOW)
-    if len(values) != 1 or "," in values[0]:
-        return _NOSNIFF.result(Status.INCONCLUSIVE, "X-Content-Type-Options had multiple values.")
-    if values[0].lower() != "nosniff":
+    members = _split_field_list(values)
+    if members is None:
+        return _NOSNIFF.result(Status.INCONCLUSIVE, "X-Content-Type-Options contained malformed field data.")
+    if members[0].lower() != "nosniff":
         return _NOSNIFF.result(
-            Status.MISCONFIGURATION, "X-Content-Type-Options requires nosniff.", Severity.LOW,
+            Status.MISCONFIGURATION, "The first X-Content-Type-Options value must be nosniff.", Severity.LOW,
         )
-    return _NOSNIFF.result(Status.PASSED, "The response declared nosniff.")
+    return _NOSNIFF.result(Status.PASSED, "The first X-Content-Type-Options value declares nosniff.")
 
 
 def _assess_referrer(values: list[str]) -> Finding:
@@ -330,19 +364,20 @@ def _assess_referrer(values: list[str]) -> Finding:
         return _REFERRER.result(
             Status.INFORMATIONAL, "No explicit policy was observed. Browsers use a default policy.",
         )
-    for value in reversed(values):
-        for raw_policy in reversed(value.split(",")):
-            policy = raw_policy.strip(_OWS)
-            if policy in _REFERRER_PRIVATE:
-                return _REFERRER.result(
-                    Status.PASSED, "The last recognized directive meets the referrer baseline.",
-                )
-            if policy in _REFERRER_PERMISSIVE:
-                return _REFERRER.result(
-                    Status.POTENTIAL_WEAKNESS,
-                    "The last recognized directive permits more referrer data to be sent.",
-                    Severity.LOW,
-                )
+    members = _split_field_list(values)
+    if members is None or any(member and not _REFERRER_TOKEN.fullmatch(member) for member in members):
+        return _REFERRER.result(Status.INCONCLUSIVE, "Referrer-Policy contained malformed field data.")
+    for policy in reversed(members):
+        if policy in _REFERRER_PRIVATE:
+            return _REFERRER.result(
+                Status.PASSED, "The last recognized directive meets the referrer baseline.",
+            )
+        if policy in _REFERRER_PERMISSIVE:
+            return _REFERRER.result(
+                Status.POTENTIAL_WEAKNESS,
+                "The last recognized directive permits more referrer data to be sent.",
+                Severity.LOW,
+            )
     return _REFERRER.result(
         Status.MISCONFIGURATION, "The explicit policy had no recognized directive.", Severity.LOW,
     )
@@ -360,12 +395,13 @@ def _assess_permissions(values: list[str], is_html: bool | None) -> Finding:
     for value in values:
         for field in value.split(","):
             match = _PERMISSIONS_ENTRY.fullmatch(field.strip(_OWS))
-            if match is None or match[1] in entries:
+            if match is None:
                 return _PERMISSIONS.result(
                     Status.INCONCLUSIVE,
-                    "The policy uses repeated features or syntax outside this check's scope.",
+                    "The policy uses syntax outside this check's scope.",
                 )
-            entries[match[1]] = match[2]
+            # Structured Field dictionaries use the last value of a repeated key.
+            entries[match[1]] = match[2].strip("() ")
 
     selected = {feature: entries[feature] for feature in _SENSITIVE_FEATURES if feature in entries}
     if any(allowlist == "*" for allowlist in selected.values()):
@@ -376,5 +412,5 @@ def _assess_permissions(values: list[str], is_html: bool | None) -> Finding:
     if selected.keys() != _SENSITIVE_FEATURES:
         return _PERMISSIONS.result(Status.INFORMATIONAL, "At least one selected feature has no explicit directive.")
     return _PERMISSIONS.result(
-        Status.PASSED, "Camera, microphone, and geolocation are disabled or limited to self.",
+        Status.PASSED, "The policy declares empty or self-only allowlists for camera, microphone, and geolocation.",
     )

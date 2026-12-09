@@ -91,6 +91,68 @@ def test_unknown_http_headers_preserve_scheme_based_inapplicability(tmp_path):
         assert "headers" in findings[finding_id].evidence
 
 
+@pytest.mark.parametrize(("capture", "expected"), [
+    pytest.param(
+        {
+            "http_status": 308,
+            "redirect_scheme": "https",
+            "redirect_same_host": True,
+            "tls_verified": True,
+            "tls_version": "TLSv1.3",
+            "cipher": "TLS_AES_128_GCM_SHA256",
+            "headers": [
+                ["Content-Type", "text/html"],
+                ["Content-Type", "text/plain"],
+                ["Strict-Transport-Security", "max-age=31536000"],
+                ["Set-Cookie", "private-synthetic=demo; Secure=0; HttpOnly; SameSite=None"],
+                ["Access-Control-Allow-Origin", "*"],
+                ["Access-Control-Allow-Credentials", "true"],
+            ],
+        },
+        {
+            "content-security-policy": "inconclusive",
+            "strict-transport-security": "inconclusive",
+            "https-availability": "inconclusive",
+            "http-to-https-redirect": "passed",
+            "tls-certificate-verification": "passed",
+            "tls-negotiated-cipher": "passed",
+            "cookie-secure": "inconclusive",
+            "cookie-httponly": "passed",
+            "cookie-samesite": "inconclusive",
+            "cors-policy": "informational",
+        },
+        id="partial-and-ambiguous-evidence",
+    ),
+    pytest.param(
+        {"response_scheme": "http", "http_status": 200, "headers": []},
+        {
+            "strict-transport-security": "not_applicable",
+            "https-availability": "inconclusive",
+            "http-to-https-redirect": "potential_weakness",
+            "tls-certificate-verification": "inconclusive",
+            "cookie-secure": "not_applicable",
+            "cors-policy": "informational",
+        },
+        id="empty-headers-and-plain-http",
+    ),
+])
+def test_saved_capture_keeps_evidence_independent_across_categories(tmp_path, capture, expected):
+    source = tmp_path / "private-synthetic.json"
+    source.write_text(json.dumps({
+        "checked_at": "2026-12-08T12:00:00Z",
+        "https_outcome": "network_error",
+        **capture,
+    }))
+
+    report = scan_file(source)
+    findings = {item.id: item.status for item in report.findings}
+
+    assert report.schema_version == "1.0"
+    assert len(report.findings) == len(findings) == 16
+    assert {finding_id: findings[finding_id] for finding_id in expected} == expected
+    assert "private-synthetic" not in json.dumps(asdict(report))
+
+
 @pytest.mark.parametrize(("scheme_field", "hsts_status", "secure_status"), [
     ({}, "inconclusive", "inconclusive"),
     ({"response_scheme": None}, "inconclusive", "inconclusive"),

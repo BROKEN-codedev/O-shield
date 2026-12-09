@@ -75,8 +75,8 @@ def test_missing_interim_or_invalid_http_status_is_inconclusive(status_code):
     assert redirect.status == AssessmentStatus.INCONCLUSIVE
 
 
-@pytest.mark.parametrize("status_code", [200, 304, 404, 599])
-def test_final_non_redirect_status_does_not_use_destination_metadata(status_code):
+@pytest.mark.parametrize("status_code", [200, 204, 206])
+def test_successful_plain_http_status_does_not_use_destination_metadata(status_code):
     _, redirect = analyze_https(
         https_outcome=HttpsOutcome.VERIFIED_RESPONSE,
         http_status=status_code,
@@ -85,6 +85,19 @@ def test_final_non_redirect_status_does_not_use_destination_metadata(status_code
     )
 
     assert redirect.status == AssessmentStatus.POTENTIAL_WEAKNESS
+
+
+@pytest.mark.parametrize("status_code", [300, 304, 305, 306, 399, 404, 429, 500, 599])
+def test_other_statuses_do_not_establish_an_https_upgrade_or_a_cleartext_success(status_code):
+    availability, redirect = analyze_https(
+        https_outcome=HttpsOutcome.VERIFIED_RESPONSE,
+        http_status=status_code,
+        redirect_scheme="https",
+        redirect_same_host=True,
+    )
+
+    assert availability.status == AssessmentStatus.PASSED
+    assert redirect.status == AssessmentStatus.INCONCLUSIVE
 
 
 def test_findings_are_independent_and_serialize_in_check_order():

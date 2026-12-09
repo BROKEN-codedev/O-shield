@@ -16,11 +16,24 @@ from scanner.cors import analyze_cors
     ([("Access-Control-Allow-Origin", "null")], "potential_weakness"),
     ([("Access-Control-Allow-Origin", "https://example.test:8443")], "informational"),
     ([("Access-Control-Allow-Origin", "https://[2001:db8::1]")], "informational"),
-    ([("Access-Control-Allow-Origin", "https://example.test/a")], "inconclusive"),
+    ([("Access-Control-Allow-Origin", "https://example.test/")], "misconfiguration"),
+    ([("Access-Control-Allow-Origin", "http://example.test:80")], "misconfiguration"),
+    ([("Access-Control-Allow-Origin", "https://example.test:443")], "misconfiguration"),
+    ([("Access-Control-Allow-Origin", "https://example.test:08443")], "misconfiguration"),
+    ([("Access-Control-Allow-Origin", "https://example.test/a")], "misconfiguration"),
+    ([("Access-Control-Allow-Origin", "https://example.test?")], "misconfiguration"),
+    ([("Access-Control-Allow-Origin", "https://example.test#")], "misconfiguration"),
     ([("Access-Control-Allow-Origin", "https://example.test:99999")], "inconclusive"),
+    ([("Access-Control-Allow-Origin", "other-scheme://example.test")], "inconclusive"),
+    ([("Access-Control-Allow-Origin", " \t")], "misconfiguration"),
     ([("Access-Control-Allow-Origin", "https://example.test, https://other.test")], "misconfiguration"),
     ([("Access-Control-Allow-Origin", "*"), ("access-control-allow-origin", "*")], "misconfiguration"),
     ([("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Credentials", "True")], "misconfiguration"),
+    ([
+        ("Access-Control-Allow-Origin", "https://example.test"),
+        ("Access-Control-Allow-Credentials", "true"),
+        ("access-control-allow-credentials", "true"),
+    ], "misconfiguration"),
 ])
 def test_cors_classifies_single_response_metadata(headers, status):
     findings = analyze_cors(headers)
@@ -30,14 +43,13 @@ def test_cors_classifies_single_response_metadata(headers, status):
     assert findings[0].status == status
 
 
-def test_wildcard_with_credentials_is_a_conflict_and_does_not_grant_credentialed_access():
-    result, = analyze_cors([
-        ("Access-Control-Allow-Origin", "*"),
-        ("Access-Control-Allow-Credentials", "true"),
-    ])
+@pytest.mark.parametrize("credentials", [[], [("Access-Control-Allow-Credentials", " \ttrue ")]])
+def test_wildcard_records_declaration_and_request_condition(credentials):
+    result, = analyze_cors([("Access-Control-Allow-Origin", "*"), *credentials])
 
-    assert result.status == "misconfiguration"
-    assert "reject credentialed" in result.evidence
+    assert result.status == "informational"
+    assert result.severity == "info"
+    assert "request credentials mode" in result.evidence
 
 
 def test_credentialed_null_origin_raises_a_contextual_weakness():

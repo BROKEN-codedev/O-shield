@@ -57,6 +57,47 @@ def test_samesite_flags_require_relevant_context(attributes, status):
     assert result.status == status
 
 
+@pytest.mark.parametrize(("fields", "scheme", "expected"), [
+    (
+        ["demo=sample; Secure; HttpOnly; SameSite=Lax; SameSite=lAx"],
+        "https",
+        ("passed", "passed", "passed"),
+    ),
+    (
+        ["demo=sample; Secure=0; HttpOnly=yes; SameSite=Lax"],
+        "https",
+        ("inconclusive", "inconclusive", "passed"),
+    ),
+    (
+        ["demo=sample; Secure=; HttpOnly; SameSite=None"],
+        "https",
+        ("inconclusive", "passed", "inconclusive"),
+    ),
+    (
+        ["demo=sample; Secure; HttpOnly; SameSite=None"],
+        None,
+        ("inconclusive", "passed", "inconclusive"),
+    ),
+    (
+        ["demo=sample; Secure; HttpOnly; SameSite=None"],
+        "http",
+        ("potential_weakness", "passed", "inconclusive"),
+    ),
+    (
+        ["demo=sample; Secure=0; HttpOnly=yes; SameSite=Lax", "other=sample"],
+        "https",
+        ("potential_weakness", "potential_weakness", "potential_weakness"),
+    ),
+    (
+        ["demo=sample; HttpOnly; SameSite=None", "unparseable field"],
+        None,
+        ("potential_weakness", "inconclusive", "misconfiguration"),
+    ),
+])
+def test_cookie_checks_preserve_independent_attribute_evidence(fields, scheme, expected):
+    assert tuple(item.status for item in analyze_cookies(fields, scheme=scheme)) == expected
+
+
 @pytest.mark.parametrize("header", [
     "malformed",
     "first=hidden; Secure; HttpOnly; SameSite=Lax, second=hidden",

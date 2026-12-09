@@ -2,6 +2,16 @@
 
 O-Shield is an offline website security configuration auditor. Use the dashboard to explore three built-in scenarios or use the CLI to analyze metadata you captured from a system you are authorized to audit. Checks cover HTTP security headers, HTTPS availability, first-hop redirects, TLS, cookies, and CORS.
 
+## What’s new in v0.2.1
+
+- **Response headers.** Document checks require a concrete HTML or XHTML media type. The analyzer uses the first X-Content-Type-Options value, the last recognized Referrer-Policy token in a supported list, and the last supported Permissions-Policy entry for a repeated feature. Identical framing declarations agree. Ambiguously combined HSTS fields and complex CSP interactions remain inconclusive.
+- **HTTPS and redirects.** A recorded same-host HTTPS first hop can pass independently of HTTPS reachability. A plain HTTP error alone leaves upgrade behavior inconclusive.
+- **TLS.** Certificate verification, expiry, and negotiation use their own recorded evidence. The cipher check recognizes complete suite names and leaves unsupported version and cipher combinations inconclusive.
+- **Cookies.** Valued `Secure` and `HttpOnly` flags are inconclusive for the bare-flag checks. Identical recognized `SameSite` values agree and conflicting values remain inconclusive. The informational `SameSite=None` result requires bare `Secure` on a recorded HTTPS response.
+- **CORS.** A wildcard with the credentials flag is informational because the request's credentials mode matters. Recognized HTTP(S) forms with a path, query, fragment, or noncanonical port receive a format finding. One captured response gives no evidence about the full allowlist or preflight behavior.
+
+All 16 finding IDs and JSON report schema `1.0` are preserved. The dashboard and API use bundled fixtures only. The CLI analyzes saved observations offline. Actual browser enforcement, later redirect hops, application-wide policy, and the server's full TLS capabilities require more evidence. For comparable scores, analyze both captures with the same O-Shield version. [Check inventory and standards](docs/ARCHITECTURE.md#offline-check-inventory)
+
 ## What’s new in v0.2.0
 
 - Compare two local JSON captures with `o-shield compare-files`. The CLI requires the earlier capture first and accepts equal observation times. The analysis runs entirely offline.

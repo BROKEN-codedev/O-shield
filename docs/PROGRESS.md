@@ -1,6 +1,13 @@
 # O-Shield progress
 
-## Current handoff · December 9, 2026
+## Current handoff · v0.2.1 working candidate · December 9, 2026
+
+- **Scope** — Started from clean `main` at released v0.2.0 commit `27c124a`. Reviewed all 16 checks against the saved evidence and primary protocol or browser rules. The package and OpenAPI metadata are 0.2.1. Finding IDs, report schema 1.0, redacted evidence, and the fixture-only API are preserved. [Check inventory](ARCHITECTURE.md#offline-check-inventory)
+- **Corrections** — Document headers require a concrete media type. Ordered fields use supported parsing rules, and ambiguous HSTS captures and CSP interactions stay inconclusive. Cookie checks separate valued flag syntax from bare flags and preserve other available evidence. CORS reports the captured declarations and rejects known noncanonical origin forms. HTTPS, first-hop redirect, certificate, and negotiation findings retain their own evidence.
+- **Verification** — On macOS with Python 3.14.6, `python -m pytest -q` passed 272 tests and `python -m pytest -q browser_tests` passed all nine using the local Chrome executable override. The dependency and Git whitespace checks passed. Running the CLI on a synthetic observation against the v0.2.0 tag and this working tree confirmed nine expected status changes and preserved all 16 IDs, schema 1.0, and redaction.
+- **Final offline pass** — All 272 Python tests and nine Playwright tests passed again. The CLI verified a synthetic homepage, JSON API, incomplete capture, and login comparison. Mixed UTC offsets ordered by instant, and malformed inputs produced redacted errors. The disposable workspace was removed after verification. [v0.2.1 summary](../README.md#whats-new-in-v021)
+
+## v0.2.0 closeout · December 9, 2026
 
 - **v0.2** — Unknown schemes stay unknown in local captures. The shared engine compares stable finding IDs, classifies changes in evidence separately from fixes and regressions, and emits versioned reports with the original observation times. The dashboard shows per-side coverage, retains the last successful result after scan failures, and labels its download. `compare-files` analyzes both captures through the bounded local importer. [Report format and examples](../README.md#compare-two-local-captures)
 - **Review fixes** — Local file comparisons enforce capture order by instant and allow equal times. The README describes comparable capture conditions and the limits of a fixed finding. Fixture comparison failures share the scan error handling, including rate-limit guidance.

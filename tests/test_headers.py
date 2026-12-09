@@ -45,6 +45,8 @@ def test_missing_headers_preserve_distinction_between_weakness_and_observation()
     ("application/json", "not_applicable"),
     (None, "inconclusive"),
     ("invalid-type", "inconclusive"),
+    ("*/*", "inconclusive"),
+    ("text/*", "inconclusive"),
     ("text/html; charset=utf-8, application/json", "inconclusive"),
     ("application/xhtml+xml", "potential_weakness"),
 ])
@@ -96,6 +98,8 @@ def test_hsts_is_not_applicable_over_plain_http():
     ("max-age=12; extension=", "misconfiguration"),
     ("max-age=12;\r\n includeSubDomains", "misconfiguration"),
     ('max-age=12; extension="a;b"', "passed"),
+    ('max-age=12; extension="a,b"', "passed"),
+    ("max-age=12, max-age=0", "inconclusive"),
 ])
 def test_hsts_assesses_max_age_and_directive_syntax(value, status):
     assert findings(("Strict-Transport-Security", value))["strict-transport-security"].status == status
@@ -114,6 +118,9 @@ def test_hsts_uses_the_first_field_in_wire_order():
     ("default-src 'none'; script-src *", "potential_weakness"),
     ("script-src 'self' 'unsafe-inline'", "potential_weakness"),
     ("script-src 'none' https:", "potential_weakness"),
+    ("script-src 'none' 'self'", "passed"),
+    ("sandbox; img-src 'self'", "inconclusive"),
+    ("sandbox; script-src *", "inconclusive"),
     ("img-src 'self'", "potential_weakness"),
     ("script-src 'self'; script-src-attr 'unsafe-inline'", "inconclusive"),
     ("script-src 'nonce-YWJj' 'unsafe-inline'", "inconclusive"),
@@ -144,6 +151,8 @@ def test_csp_report_only_does_not_enforce_script_or_framing_protection():
     ("frame-ancestors\u00a0'none'", None, "inconclusive"),
     (None, "ALLOW-FROM https://partner.example", "misconfiguration"),
     (None, "DENY, SAMEORIGIN", "inconclusive"),
+    (None, "DENY, deny", "passed"),
+    (None, '"extension, deny, extension"', "misconfiguration"),
 ])
 def test_framing_accounts_for_enforced_csp_and_legacy_header(policy, xfo, status):
     headers = [(name, value) for name, value in (
@@ -152,13 +161,18 @@ def test_framing_accounts_for_enforced_csp_and_legacy_header(policy, xfo, status
     assert findings(*headers)["x-frame-options"].status == status
 
 
-@pytest.mark.parametrize("value,status", [
-    ("sniff", "misconfiguration"),
-    ("nosniff, sniff", "inconclusive"),
-    ("nosniff", "passed"),
+@pytest.mark.parametrize("values,status", [
+    (["sniff"], "misconfiguration"),
+    (["nosniff, sniff"], "passed"),
+    (["sniff, nosniff"], "misconfiguration"),
+    (["NoSniff", "nosniff"], "passed"),
+    (["", "nosniff"], "misconfiguration"),
+    (['"extension, nosniff, extension"'], "misconfiguration"),
+    (['"nosniff'], "inconclusive"),
+    (["nosniff"], "passed"),
 ])
-def test_content_type_options_requires_a_single_nosniff_value(value, status):
-    result = findings(("X-Content-Type-Options", value))["x-content-type-options"]
+def test_content_type_options_assesses_the_first_value(values, status):
+    result = findings(*[("X-Content-Type-Options", value) for value in values])["x-content-type-options"]
     assert result.status == status
 
 
@@ -167,6 +181,9 @@ def test_content_type_options_requires_a_single_nosniff_value(value, status):
     (["strict-origin, future-policy"], "passed"),
     (["future-policy"], "misconfiguration"),
     (["unsafe-url", "same-origin"], "passed"),
+    (["same-origin", '"extension, unsafe-url, extension"'], "inconclusive"),
+    (['"extension, same-origin, extension"'], "inconclusive"),
+    (["same-origin", '"unclosed'], "inconclusive"),
 ])
 def test_referrer_policy_uses_the_last_recognized_value(values, status):
     results = findings(*[("Referrer-Policy", value) for value in values])
@@ -175,11 +192,13 @@ def test_referrer_policy_uses_the_last_recognized_value(values, status):
 
 @pytest.mark.parametrize("value,status", [
     ("camera=(), microphone=(), geolocation=*", "potential_weakness"),
+    ("camera=self, microphone=(self), geolocation=()", "passed"),
     ("camera=()", "informational"),
     ("unrecognized-feature=()", "informational"),
     ("camera none", "inconclusive"),
     ('camera=(self "https://partner.example")', "inconclusive"),
-    ("camera=(), camera=*", "inconclusive"),
+    ("camera=(), camera=*", "potential_weakness"),
+    ("camera=(*), microphone=(), geolocation=()", "potential_weakness"),
     ("camera=(), microphone=(), geolocation=(),", "inconclusive"),
     ("camera=(), microphone=(), geolocation=(), other=(@@)", "inconclusive"),
     ("camera = (), microphone=(), geolocation=()", "inconclusive"),
@@ -187,6 +206,14 @@ def test_referrer_policy_uses_the_last_recognized_value(values, status):
 ])
 def test_permissions_policy_checks_selected_features(value, status):
     assert findings(("Permissions-Policy", value))["permissions-policy"].status == status
+
+
+def test_permissions_policy_uses_the_last_member_across_fields():
+    results = findings(
+        ("Permissions-Policy", "camera=*, microphone=(), geolocation=()"),
+        ("permissions-policy", "camera=()"),
+    )
+    assert results["permissions-policy"].status == "passed"
 
 
 def test_findings_serialize_without_echoing_untrusted_header_values():

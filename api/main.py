@@ -23,7 +23,7 @@ _DOCUMENT_HEADERS = {
 
 app = FastAPI(
     title="O-Shield",
-    version="0.2.0",
+    version="0.2.1",
     description="Offline website configuration analysis using built-in fixtures.",
     docs_url=None,
     redoc_url=None,

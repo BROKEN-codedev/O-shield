@@ -69,7 +69,7 @@ def analyze_https(
             id="http-to-https-redirect",
             category="https",
             title="HTTP-to-HTTPS redirect",
-            description="Checks where the first redirect from plain HTTP points.",
+            description="Checks the initial plain HTTP response and the destination of its first redirect.",
             severity=Severity.LOW if redirect_status == Status.POTENTIAL_WEAKNESS else Severity.INFO,
             status=redirect_status,
             evidence=redirect_evidence,
@@ -88,8 +88,16 @@ def _classify_redirect(
 ) -> tuple[Status, str]:
     if not isinstance(http_status, int) or not 200 <= http_status <= 599:
         return Status.INCONCLUSIVE, "No valid final status was available for the plain HTTP response."
+    if 200 <= http_status < 300:
+        return (
+            Status.POTENTIAL_WEAKNESS,
+            "The observed request succeeded over plain HTTP without a redirect.",
+        )
     if http_status not in _REDIRECT_STATUSES:
-        return Status.POTENTIAL_WEAKNESS, "The observed plain HTTP response did not redirect."
+        return (
+            Status.INCONCLUSIVE,
+            "The plain HTTP status gave insufficient evidence of an upgrade or a successful response.",
+        )
     if redirect_scheme == "http":
         return Status.POTENTIAL_WEAKNESS, "The first redirect points to plain HTTP."
     if redirect_scheme == "https":

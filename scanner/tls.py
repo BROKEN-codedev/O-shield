@@ -1,6 +1,5 @@
 """TLS certificate and connection metadata checks."""
 
-import re
 from datetime import datetime, timedelta, timezone
 
 from scanner.models import AssessmentStatus as Status
@@ -12,7 +11,14 @@ _CERTIFICATE_REFERENCE = "https://www.rfc-editor.org/rfc/rfc5280.html#section-4.
 _TLS_REFERENCE = "https://www.rfc-editor.org/rfc/rfc9325.html"
 _MODERN_VERSIONS = {"TLSV1.2": "TLS 1.2", "TLSV1.3": "TLS 1.3"}
 _DEPRECATED_VERSIONS = {"SSLV2", "SSLV3", "TLSV1", "TLSV1.0", "TLSV1.1"}
-_DEPRECATED_CIPHER_TOKENS = {"NULL", "ANON", "ADH", "AECDH", "RC4", "DES", "3DES", "MD5", "EXPORT"}
+_TLS_BEFORE_1_3 = {"TLSV1", "TLSV1.0", "TLSV1.1", "TLSV1.2"}
+# Match complete OpenSSL suite names to classify legacy cipher evidence.
+_LEGACY_CIPHERS = {
+    "NULL-MD5", "NULL-SHA", "RC4-MD5", "RC4-SHA", "DES-CBC3-SHA",
+    "ADH-RC4-MD5", "ADH-DES-CBC3-SHA", "ADH-AES128-SHA", "ADH-AES256-SHA",
+    "DHE-DSS-DES-CBC3-SHA", "DHE-RSA-DES-CBC3-SHA",
+    "ECDHE-ECDSA-RC4-SHA", "ECDHE-RSA-RC4-SHA", "ECDHE-PSK-RC4-SHA",
+}
 _BASELINE_CIPHERS = {
     "TLSV1.3": {
         "TLS_AES_128_GCM_SHA256", "TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256",
@@ -59,7 +65,7 @@ def analyze_tls(
         ),
         _finding(
             "tls-certificate-expiry", "TLS certificate expiry",
-            "Checks the expiry of the observed certificate against the recorded check time.",
+            "Compares the supplied expiry timestamp with the recorded check time.",
             _classify_expiry(expires_at, checked_at),
             "Renew the certificate and verify that automated renewal works.",
             _CERTIFICATE_REFERENCE,
@@ -130,10 +136,10 @@ def _classify_cipher(version: str, cipher: str | None) -> _Assessment:
     if not cipher:
         return Status.INCONCLUSIVE, Severity.INFO, "No negotiated cipher was supplied."
     cipher_name = cipher.strip().upper()
-    if _DEPRECATED_CIPHER_TOKENS.intersection(re.split(r"[-_]", cipher_name)):
+    if cipher_name in _LEGACY_CIPHERS and (not version or version in _TLS_BEFORE_1_3):
         return (
             Status.POTENTIAL_WEAKNESS, Severity.MEDIUM,
-            "The observed cipher identifies a deprecated or unauthenticated algorithm.",
+            "The observed cipher matches a known legacy or unauthenticated suite.",
         )
     if cipher_name in _BASELINE_CIPHERS.get(version, ()):
         return Status.PASSED, Severity.INFO, "The observed cipher meets the baseline for this version."

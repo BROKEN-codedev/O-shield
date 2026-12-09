@@ -9,7 +9,12 @@ from scanner.https import HttpsOutcome
 
 @dataclass(frozen=True, slots=True)
 class Observation:
-    """Metadata from a simulated response, with missing checks represented by None."""
+    """Saved metadata for one site, with unrecorded fields represented by None.
+
+    The first plain HTTP response, header response scheme, and TLS details
+    each carry their own evidence. A definitive HTTPS outcome and an explicit
+    certificate result must agree because both describe certificate verification.
+    """
 
     checked_at: datetime
     https_outcome: HttpsOutcome
