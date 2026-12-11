@@ -2,6 +2,10 @@
 
 O-Shield is an offline website security configuration auditor. Use the dashboard to explore three built-in scenarios or use the CLI to analyze metadata you captured from a system you are authorized to audit. Checks cover HTTP security headers, HTTPS availability, first-hop redirects, TLS, cookies, and CORS.
 
+## v0.2.2 release candidate
+
+Use `compare-batch` to review changes and gaps in evidence across named pairs of local captures. Each endpoint has separate before and after coverage. A failed pair leaves the remaining comparisons available. [Batch inputs, reports and exit codes](#compare-a-batch-of-local-captures)
+
 ## What’s new in v0.2.1
 
 - **Response headers.** Document checks require a concrete HTML or XHTML media type. The analyzer uses the first X-Content-Type-Options value, the last recognized Referrer-Policy token in a supported list, and the last supported Permissions-Policy entry for a repeated feature. Identical framing declarations agree. Ambiguously combined HSTS fields and complex CSP interactions remain inconclusive.
@@ -78,6 +82,39 @@ o-shield compare-files examples/before.json examples/after.json --json
 The [before](examples/before.json) and [after](examples/after.json) files contain synthetic observations. The after capture adds `nosniff`, so that finding is fixed. It also records the response scheme for the first time, so the HSTS finding is newly assessed. Each side has its own score and assessed/applicable count. Replace the paths with your own local captures. Both files are analyzed on your machine with the same 64 KiB per-file limit as `scan-file`. The API and dashboard accept fixture IDs only.
 
 A `fixed` finding means an individual check improved from an issue to a pass between the supplied observations. The comparison relies on you to confirm that both captures came from the same endpoint. Assessing the security of the whole site requires a separate review.
+
+### Compare a batch of local captures
+
+Save a UTF-8 JSON manifest with one `endpoints` array. Each entry has exactly three string fields.
+
+```json
+{
+  "endpoints": [
+    {"label": "booking-login", "before": "captures/login-before.json", "after": "captures/login-after.json"},
+    {"label": "booking-api", "before": "captures/api-before.json", "after": "captures/api-after.json"}
+  ]
+}
+```
+
+```sh
+o-shield compare-batch manifest.json
+o-shield compare-batch manifest.json --json --fail-on-regression
+```
+
+- Use 1–32 pairs and a manifest of at most 64 KiB. Labels are unique ignoring ASCII case. Each contains 1–64 ASCII letters, digits, hyphens, or underscores and starts with a letter or digit. Labels appear in reports, so use public aliases.
+- Use regular files on the local filesystem for the manifest and captures. A symbolic link to a regular file is accepted. Each capture keeps the existing observation format and 64 KiB limit. Capture path strings are 1–1024 printable characters, must contain a non-whitespace character, and must be local paths. Explicit network-share paths are rejected for the manifest and captures, and capture fields reject `scheme://` URLs. The CLI uses the host filesystem, so keep the files and their symlink targets on local storage. Relative capture paths resolve from the directory of the supplied manifest path. Absolute local paths are accepted.
+- O-Shield validates the whole manifest, including duplicate keys and labels, before reading any captures. Pairing by label expresses the operator's intent. Verify that both files describe the same endpoint under comparable conditions. Use the earlier capture first. Timestamp offsets are accounted for, and equal instants are valid.
+- Text output prioritizes endpoints with regressions and gaps in evidence. It shows coverage on both sides, exact finding changes, and after-capture checks that remain inconclusive. It distinguishes recorded evidence from suggested next steps. A `fixed` entry records a change in the supplied observations. It can show the prior finding’s remediation as a “Keep it” step. A `newly_assessed` entry means more evidence became available. If the before finding was missing or inconclusive, the report includes a capture-consistency tip.
+- With `--json`, stdout contains one batch object with `schema_version: "1.0"`, `run_status` (`complete` or `incomplete`), `totals`, and `endpoints` in manifest order. Totals count endpoints and finding changes by kind. Each endpoint has a `status` of `compared` or `not_compared`, plus `reason`, `before`, `after`, and `changes`. A compared side carries `observed_at`, `coverage` (`assessed`, `applicable`, `percent`), and the existing sanitized findings. Change IDs and kinds match `compare-files`. Diagnostics go to stderr. Reports and errors omit local paths, raw headers, and raw cookie values.
+
+A failed pair has null before and after data, empty changes, and one reason ID. The reason describes the first failure encountered in before-then-after order. The IDs are `missing_file`, `unreadable_file`, `nonregular_file`, `file_too_large`, `invalid_capture`, and `reversed_capture_order`. An incomplete batch still emits a report, even when no pair could be compared. Coverage and finding totals have no aggregate site score.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Every pair was compared. Regressions are included in the report. |
+| `1` | At least one pair could not be compared. Takes precedence over code `3`. |
+| `2` | CLI invocation or manifest error. No comparisons or report. |
+| `3` | Every pair was compared, at least one finding regressed, and `--fail-on-regression` was set. |
 
 ### Report JSON and comparisons
 

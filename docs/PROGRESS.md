@@ -1,5 +1,12 @@
 # O-Shield progress
 
+## Current handoff · v0.2.2 release candidate · December 11, 2026
+
+- **Implementation** — `compare-batch` validates a bounded local manifest before reading captures. It shares the analyzer and timestamp rules with `compare-files`, preserves successful comparisons when a pair fails, and reports coverage and evidence per endpoint. The package version is 0.2.2. [Manifest and report contract](../README.md#compare-a-batch-of-local-captures)
+- **Follow-up** — Batch JSON records `run_status` explicitly. Text output adds prevention guidance for fixed findings and capture-consistency tips for newly assessed findings when before evidence was missing or inconclusive.
+- **Verification** — All 302 Python tests and nine Playwright tests passed locally with the installed Chrome executable. Dependency and whitespace checks passed. A synthetic CLI run confirmed exit codes 0, 1, 2, and 3, including partial-result precedence and redacted output. Temporary demo files were removed.
+- **Review** — The candidate remains in the working tree. A label identifies a user-supplied pair. Endpoint identity, equivalent capture conditions, and browser or server behavior beyond the recorded observations need separate evidence.
+
 ## Current handoff · v0.2.1 working candidate · December 9, 2026
 
 - **Scope** — Started from clean `main` at released v0.2.0 commit `27c124a`. Reviewed all 16 checks against the saved evidence and primary protocol or browser rules. The package and OpenAPI metadata are 0.2.1. Finding IDs, report schema 1.0, redacted evidence, and the fixture-only API are preserved. [Check inventory](ARCHITECTURE.md#offline-check-inventory)

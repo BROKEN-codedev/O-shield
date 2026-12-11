@@ -5,12 +5,13 @@ import json
 import sys
 from collections.abc import Sequence
 from dataclasses import asdict
-from datetime import datetime
 from pathlib import Path
 from typing import NoReturn
 
-from scanner.engine import ComparisonReport, ScanReport, compare_reports, compare_scans, list_scenarios, run_scan
-from scanner.observations import InvalidObservation, scan_file
+from scanner.batch import InvalidManifest, compare_batch
+from scanner.batch_text import format_batch
+from scanner.engine import ComparisonReport, ScanReport, compare_scans, list_scenarios, run_scan
+from scanner.observations import InvalidObservation, ReversedCaptureOrder, compare_observation_files, scan_file
 from scanner.scoring import Score
 from scanner.validators import UnknownScenario
 
@@ -43,7 +44,11 @@ def _parser() -> argparse.ArgumentParser:
     local_compare.add_argument("before", type=Path, help="Path to the baseline observation")
     local_compare.add_argument("after", type=Path, help="Path to the follow-up observation")
 
-    for command in (scan, local_scan, compare, local_compare):
+    batch = commands.add_parser("compare-batch", help="Compare endpoint pairs from a local JSON manifest")
+    batch.add_argument("manifest", type=Path, help="Path to the batch manifest")
+    batch.add_argument("--fail-on-regression", action="store_true", help="Exit 3 for a complete batch with regressions")
+
+    for command in (scan, local_scan, compare, local_compare, batch):
         command.add_argument("--json", action="store_true", help="Print a structured JSON report")
 
     serve = commands.add_parser("serve", help="Serve the fixture dashboard on 127.0.0.1")
@@ -78,6 +83,22 @@ def _print_comparison(report: ComparisonReport) -> None:
         print(f"- {change.title}: {before} -> {after} ({change.kind.replace('_', ' ')})")
 
 
+def _run_batch(path: Path, *, json_output: bool, fail_on_regression: bool) -> int:
+    try:
+        report = compare_batch(path)
+    except InvalidManifest:
+        print("Invalid or unreadable batch manifest.", file=sys.stderr)
+        return 2
+
+    print(json.dumps(asdict(report), indent=2) if json_output else format_batch(report))
+    if report.run_status == "incomplete":
+        print("Batch incomplete. See the report for endpoints that were not compared.", file=sys.stderr)
+        return 1
+    if fail_on_regression and report.totals.regressed:
+        return 3
+    return 0
+
+
 def _serve(port: int) -> None:
     import uvicorn
 
@@ -107,23 +128,24 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"{scenario.id}\t{scenario.title}\t{scenario.description}")
         return 0
 
+    if args.command == "compare-batch":
+        return _run_batch(args.manifest, json_output=args.json, fail_on_regression=args.fail_on_regression)
+
     report: ScanReport | ComparisonReport
     try:
         if args.command == "compare":
             report = compare_scans(args.before_id, args.after_id)
         elif args.command == "compare-files":
-            before = scan_file(args.before)
-            after = scan_file(args.after)
-            if datetime.fromisoformat(after.observed_at) < datetime.fromisoformat(before.observed_at):
-                print("AFTER must be captured at or after BEFORE. Check the capture order.", file=sys.stderr)
-                return 2
-            report = compare_reports(before, after)
+            report = compare_observation_files(args.before, args.after)
         elif args.command == "scan-file":
             report = scan_file(args.path)
         else:
             report = run_scan(args.scenario_id)
     except UnknownScenario:
         print("Unknown fixture scenario. Run 'o-shield list' to see available IDs.", file=sys.stderr)
+        return 2
+    except ReversedCaptureOrder as error:
+        print(error, file=sys.stderr)
         return 2
     except InvalidObservation:
         print("Invalid observation file.", file=sys.stderr)

@@ -15,6 +15,7 @@ The Architect prepares tasks, the Developer implements them, and the Reviewer re
 | `M5-02` | Blocked | Authorize live targets and verify the planned transport safeguards before live scanning. |
 | `M5-03` | In progress | Publish the source to the existing Apache 2.0 repository and verify hosted CI. |
 | `v0.2.1` | In review | Correct evidence handling across the 16 existing offline checks and verify synthetic regressions. |
+| `v0.2.2` | In review | Compare batches of saved local capture pairs with per-endpoint evidence and coverage. |
 
 ## M2-01 · HTTPS availability and redirects
 
